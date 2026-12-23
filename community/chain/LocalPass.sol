@@ -69,6 +69,20 @@ contract LocalPass is LocalOnly, ERC721 {
         emit Consumed(token, commitment);
     }
 
+    // A refund or gift retires the old ticket. Gift acceptance issues a
+    // distinct locked replacement. This contract cannot move money.
+    event Invalidated(uint256 indexed tokenId, bytes32 commitment);
+    function invalidate(bytes32 ref, uint64 version, bytes32 commitment)
+        external attested(commitment) {
+        uint256 token = tokenFor(true, ref);
+        Record storage ticket = records[token];
+        require(ticket.holder != address(0) && version > ticket.version &&
+                ticket.consumed == bytes32(0), "not active");
+        ticket.consumed = commitment;
+        _burn(token);
+        emit Invalidated(token, commitment);
+    }
+
     function supportsInterface(bytes4 interfaceId) public view override returns (bool) {
         return interfaceId == 0xb45a3c0e || super.supportsInterface(interfaceId);
     }

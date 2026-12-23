@@ -74,7 +74,10 @@ function vote(ctx, g, p) {
       'Solo votan los miembros que ya estaban al proponer el pago, salvo quien lo recibe.'
     );
   } else if (open && Object.hasOwn(p.votes, s.actor)) {
-    controls = t('You voted. Waiting for the other members.', 'Ya votaste. Faltan los demás miembros.');
+    controls = t(
+      'You voted. Waiting for the other members.',
+      'Ya votaste. Faltan los demás miembros.'
+    );
   } else if (open) {
     controls = `<p>${t(
       'A majority releases the payment immediately. Votes are final.',
@@ -105,9 +108,12 @@ function community(ctx, g) {
       'Participa en el chat y vota sobre los gastos compartidos. Entrar es gratis.'
     )}</p>
     <div>${action('group.join', g.id, t('Join group', 'Unirme al grupo'), true)}</div></article>`;
-  const possible = participants(s).filter((id) => !g.members.includes(id) && !g.invited.includes(id));
+  const possible = participants(s).filter(
+    (id) => !g.members.includes(id) && !g.invited.includes(id)
+  );
   const recipients = participants(s).filter((id) => g.members.filter((m) => m !== id).length >= 2);
-  const drafting = g.balance > 0 && recipients.length && !g.proposals.some((p) => p.status === 'open');
+  const drafting =
+    g.balance > 0 && recipients.length && !g.proposals.some((p) => p.status === 'open');
   const invite =
     manager && possible.length
       ? fold(
@@ -197,8 +203,8 @@ function groups(ctx) {
   );
 }
 
-// This is a public presentation reference for a host to match, never a bearer
-// payment secret. The server checks the holder, host, current sequence and TTL.
+// The host matches the active reference. A scanner shift additionally needs
+// the fresh short-lived PIN. Only the holder sees it in the app.
 function code(event, pass) {
   return [event.id.slice(1), pass.id.split('-').at(-1), pass.presentation].join('-');
 }
@@ -215,34 +221,56 @@ function ticket(ctx, e, now) {
   const pass = e.passes[0];
   const open = now >= e.starts - hour && now < e.starts + 4 * hour;
   const ended = now >= e.starts + 4 * hour;
+  const refund = action(
+    'event.refund',
+    e.id,
+    t('Refund original buyer', 'Reembolsar al comprador') + ' · ' + money(e.price),
+    true
+  );
+  if (e.given)
+    return `<div class="col-fields">
+    <b>${t('Gift accepted by ', 'Regalo aceptado por ')}${name(ctx, e.given.holder)}</b>
+    ${
+      e.given.status === 'refunded'
+        ? t('Refunded to you', 'Reembolso recibido')
+        : e.given.status === 'used'
+          ? t('Payment complete', 'Pago realizado')
+          : ended
+            ? refund
+            : t('Any refund comes back to you.', 'Todo reembolso vuelve a ti.')
+    }</div>`;
+  if (e.gift && now < e.gift.expires)
+    return `<div class="col-fields">
+    <b>${t('Free pass from ', 'Pase de regalo de ')}${name(ctx, e.gift.from)}</b>
+    <small>${t('No resale or further transfers. Refunds go to the original buyer. Accept by ', 'Sin reventa ni más traspasos. Los reembolsos van al comprador. Acepta antes de ')}${date(ctx, e.gift.expires)}</small>
+    ${action('event.accept', e.gift.id, t('Accept gift', 'Aceptar regalo'), true)}
+    ${action('event.decline', e.gift.id, t('Decline', 'Rechazar'))}</div>`;
+  if (pass?.offer && now < pass.offer.expires)
+    return `<div class="col-fields">
+    <b>${t('Waiting for ', 'Esperando a ')}${name(ctx, pass.offer.user)} · ${date(ctx, pass.offer.expires)}</b>
+    ${action('event.withdraw', pass.offer.id, t('Withdraw gift', 'Retirar regalo'))}</div>`;
   if (pass?.status === 'used') return `<strong>${t('Checked in', 'Ingreso registrado')}</strong>`;
   if (pass?.status === 'refunded')
-    return `<strong>${t('Refunded', 'Reembolso realizado')} · ${money(e.price)}</strong>`;
+    return `<strong>${t('Original buyer refunded', 'Reembolso al comprador')} · ${money(e.price)}</strong>`;
   if (e.status === 'cancelled') return t('Cancelled', 'Cancelado');
   if (!pass && ended) return t('Event ended', 'Evento terminado');
   if (!pass && e.sold >= e.capacity) return t('Sold out', 'Agotado');
   if (!pass)
     return `<div class="col-fields">
     <p class="muted">${t(
-      'Funds stay on hold until entry. Claim an unused pass refund after the event.',
-      'El dinero se reserva hasta el ingreso. Si no usas el pase, pide el reembolso después del evento.'
+      'Funds stay on hold until entry. One free gift before the start. Unused passes refund the buyer on request.',
+      'Fondos reservados hasta el ingreso. Un regalo antes del inicio. Pide el reembolso de pases sin usar para el comprador.'
     )}</p>
     ${
       s.me.balance < e.price
         ? t('Insufficient balance', 'Saldo insuficiente')
         : action('event.buy', e.id, t('Reserve for ', 'Reservar por ') + money(e.price), true)
     }</div>`;
-  if (ended)
-    return action(
-      'event.refund',
-      e.id,
-      t('Claim refund', 'Solicitar reembolso') + ' · ' + money(e.price),
-      true
-    );
+  if (ended) return refund;
   if (!open)
     return `<strong>${t('Reserved. Show your pass from', 'Reserva lista. Muestra tu pase desde')} ${date(ctx, e.starts - hour)}</strong>`;
   if (pass.status === 'presented' && pass.until > now) {
-    const value = code(e, pass);
+    const value = code(e, pass) + (pass.pin ? '-' + pass.pin : '');
     return `<div class="col-pass"><div class="col-qr" aria-hidden="true">${qr(value)}</div>
       <div class="col-fields"><span class="eyebrow">${t('Show at the door', 'Muestra al entrar')}</span>
       <b>${value}</b><small>${t('Valid until', 'Válido hasta')} ${date(ctx, pass.until)}</small>
@@ -256,6 +284,44 @@ function ticket(ctx, e, now) {
   );
 }
 
+function sharePass(ctx, e, now) {
+  const { s, t } = ctx;
+  const p = e.passes[0];
+  if (
+    !p ||
+    p.transferred ||
+    !['valid', 'presented'].includes(p.status) ||
+    now >= e.starts ||
+    now < p.offer?.expires
+  )
+    return '';
+  return fold(
+    ctx,
+    t('Give my pass to a friend', 'Regalar mi pase'),
+    `
+    <form class="col-fields" data-op="event.gift">
+    <label>${t('Guest', 'Invitado')}<select name="user">${options(
+      ctx,
+      participants(s).filter((x) => x !== e.owner && x !== s.actor)
+    )}</select></label>
+    <small>${t(
+      'Free, once only. Your code stops working. After acceptance you cannot take the pass back. Refunds return to you.',
+      'Gratis y una sola vez. Tu código deja de funcionar. Al aceptar, el pase cambia de dueño sin vuelta atrás. Tú recibes el reembolso.'
+    )}</small>
+    <button class="btn">${t('Offer pass', 'Ofrecer pase')}</button></form>`
+  );
+}
+
+function scanner(ctx, e, shift) {
+  const { t } = ctx;
+  return `<form class="col-fields" data-op="${shift ? 'event.scan' : 'event.checkin'}">
+    ${shift ? `<input type="hidden" name="shift" value="${shift.id}">` : ''}
+    <label>${t('Type the code or use a USB scanner', 'Escribe el código o usa un lector USB')}
+    <input name="code" autocomplete="off" placeholder="1-1-1-12345678" required></label>
+    <button class="btn primary">${t('Admit guest · pay host ', 'Dar ingreso · pagar al anfitrión ')}${ctx.money(e.price)}</button>
+  </form>`;
+}
+
 function door(ctx, e, now) {
   const { t, money } = ctx;
   if (e.status === 'cancelled')
@@ -265,11 +331,7 @@ function door(ctx, e, now) {
   return `<div class="col-fields"><strong>${used.length} ${t('admitted', used.length === 1 ? 'ingreso' : 'ingresos')} · ${money(used.length * e.price)} ${t('received', 'recibidos')}</strong>
     ${
       open
-        ? `<form class="col-fields" data-op="event.checkin">
-      <label>${t('Type the code or use a USB scanner', 'Escribe el código o usa un lector USB')}
-      <input name="code" autocomplete="off" placeholder="0-0-0" pattern="[0-9]+-[0-9]+-[0-9]+" required></label>
-      <button class="btn primary">${t('Admit and collect ', 'Dar ingreso y cobrar ')}${money(e.price)}</button>
-      </form>`
+        ? scanner(ctx, e) + inviteStaff(ctx, e.id)
         : `<p class="muted">${
             now < e.starts
               ? t('Check-in opens ', 'El ingreso abre ') + date(ctx, e.starts - hour)
@@ -310,7 +372,8 @@ function eventCard(ctx, e) {
       <p class="muted">${copy(ctx, e.place)}</p></div>
       <div class="spread"><strong>${money(e.price)}</strong>
         <span>${e.sold} / ${e.capacity} ${t('reserved', 'cupos reservados')}</span></div>
-      ${host ? door(ctx, e, now) : ticket(ctx, e, now)}
+      ${host ? door(ctx, e, now) : ticket(ctx, e, now) + sharePass(ctx, e, now)}
+      ${e.status === 'open' ? staff(ctx, e.id, e) : ''}
     </div>
   </article>`;
 }
@@ -337,11 +400,76 @@ function events(ctx) {
     ctx,
     t('Events', 'Eventos'),
     t(
-      'One pass per person. Only the host can check you in.',
-      'Un pase por persona. Solo el anfitrión puede registrar tu ingreso.'
+      'One pass per person. A host or authorized door helper checks you in.',
+      'Un pase por persona. El anfitrión o su asistente autorizado registra tu ingreso.'
     ),
     create + `<div class="col-events">${sorted.map((e) => eventCard(ctx, e)).join('')}</div>`
   );
+}
+
+function inviteStaff(ctx, scope) {
+  const { s, t } = ctx;
+  const users = participants(s).filter(
+    (id) =>
+      id !== s.actor &&
+      !s.shifts.some(
+        (x) => x.user === id && x.owner === s.actor && x.scope === scope && x.expires > Date.now()
+      )
+  );
+  if (!users.length) return '';
+  const door = scope !== 'checkout';
+  return fold(
+    ctx,
+    door
+      ? t('Invite a door helper', 'Invitar ayudante al ingreso')
+      : t('Invite a clerk', 'Invitar cajero'),
+    `<form class="col-fields" data-op="pos.invite">
+    <input type="hidden" name="scope" value="${scope}">
+    <label>${t('Helper', 'Ayudante')}<select name="user">${options(ctx, users)}</select></label>
+    <small>${
+      door
+        ? t(
+            'One event, up to one hour. Admit only.',
+            'Un evento, hasta una hora. Solo registrar entradas.'
+          )
+        : t(
+            'One hour. Request up to $100 in total. Only you can refund.',
+            'Una hora. Solicitudes por un máximo total de $100. Solo tú puedes reembolsar.'
+          )
+    }</small>
+    <button class="btn">${t('Send invitation', 'Enviar invitación')}</button></form>`
+  );
+}
+
+function staff(ctx, scope, e) {
+  const { s, t, money } = ctx;
+  return s.shifts
+    .filter((x) => x.scope === scope && x.expires > Date.now())
+    .map((x) => {
+      const worker = x.user === s.actor;
+      const invited = x.status === 'invited';
+      const close = invited && worker ? t('Decline', 'Rechazar') : t('End shift', 'Cerrar turno');
+      const own = s.requests.filter((r) => r.shift === x.id);
+      const net = own.reduce((total, r) => total + (r.status === 'paid' ? r.amount : 0), 0);
+      return `<div class="col-vote col-fields">
+      <b>${invited ? t('Invitation', 'Invitación') : t('Active shift', 'Turno activo')} · ${name(ctx, worker ? x.owner : x.user)}</b>
+      <small>${e ? t('Admission only', 'Solo ingreso') : t('Requests only · remaining ', 'Solo solicitudes · disponible ') + money(x.remaining)} · ${date(ctx, x.expires)}</small>
+      ${!invited && !e ? `<small>${t('Net received by merchant', 'Neto del comercio')} · ${money(net)} · ${t('Closing cancels pending requests.', 'Cerrar anula las solicitudes pendientes.')}</small>` : ''}
+      ${
+        worker
+          ? invited
+            ? action('pos.accept', x.id, t('Accept shift', 'Aceptar turno'), true)
+            : e
+              ? scanner(ctx, e, x)
+              : x.remaining
+                ? orderForm(ctx, x)
+                : ''
+          : ''
+      }
+      ${action('pos.close', x.id, close)}
+    </div>`;
+    })
+    .join('');
 }
 
 function request(ctx, r) {
@@ -350,14 +478,38 @@ function request(ctx, r) {
   const pending = r.status === 'open' && r.expires > Date.now();
   const label = {
     paid: t('Paid', 'Pagado'),
+    refunded: t('Refunded', 'Reembolsado'),
     cancelled: t('Cancelled', 'Cancelado'),
     open: pending ? t('Until ', 'Hasta ') + date(ctx, r.expires) : t('Expired', 'Vencido'),
   };
   return `<div class="col-request col-fields"><div class="spread"><strong>${copy(ctx, r.id === 'r1' ? t(r.title, 'Café con leche y arepa') : r.title)}</strong>
       <strong>${money(r.amount)}</strong></div>
     <p class="muted">${seller ? t('To ', 'Para ') + name(ctx, r.payer) : t('From ', 'De ') + name(ctx, r.owner)} · ${label[r.status]}</p>
+    ${r.clerk ? `<small>${t('Clerk', 'Cajero')} · ${name(ctx, r.clerk)}</small>` : ''}
     ${
-      pending
+      seller && r.status === 'paid'
+        ? fold(
+            ctx,
+            t('Refund', 'Reembolso'),
+            action(
+              'pos.refund',
+              r.id,
+              t('Return ', 'Devolver ') + money(r.amount) + t(' to ', ' a ') + name(ctx, r.payer)
+            )
+          )
+        : ''
+    }
+    ${
+      pending && s.actor !== r.payer
+        ? fold(
+            ctx,
+            t('Show checkout code', 'Mostrar código de pago'),
+            `<div class="col-qr">${qr(r.id.toUpperCase())}</div><strong>${r.id.toUpperCase()}</strong>`
+          )
+        : ''
+    }
+    ${
+      pending && s.actor !== r.clerk
         ? seller
           ? action('pos.cancel', r.id, t('Cancel request', 'Cancelar solicitud'))
           : action(
@@ -370,23 +522,34 @@ function request(ctx, r) {
     }</div>`;
 }
 
-function merchant(ctx) {
-  const { s, t, icon } = ctx;
-  const create = `<div class="panel stack"><div class="row"><span class="col-emblem">${icon('store')}</span>
-      <h2>${t('Request payment', 'Solicitar pago')}</h2></div>
-    <form class="col-fields" data-op="pos.create">
+function orderForm(ctx, shift) {
+  const { s, t } = ctx;
+  return `<form class="col-fields" data-op="${shift ? 'pos.request' : 'pos.create'}">
+      ${shift ? `<input type="hidden" name="id" value="${shift.id}">` : ''}
       ${title(t('Item or service', 'Producto o servicio'), t('Coffee and pastry', 'Café y pan'))}
-      ${amount(ctx)}
+      ${amount(ctx, 'amount', shift?.remaining)}
       <label>${t('Customer', 'Cliente')}<select name="payer">${options(
         ctx,
-        participants(s).filter((id) => id !== s.actor)
+        participants(s).filter((id) => id !== s.actor && id !== shift?.owner)
       )}</select></label>
       <p class="muted">${t(
-        'Valid for one hour. The customer must confirm the amount.',
-        'Válida por una hora. El cliente debe confirmar el monto.'
+        'Valid up to one hour. The customer confirms the amount.',
+        'Válida hasta una hora. El cliente confirma el monto.'
       )}</p>
-      <button class="btn primary">${t('Create request', 'Crear solicitud')}</button>
-    </form></div>`;
+      <button class="btn primary">${shift ? t('Request for ', 'Solicitar para ') + name(ctx, shift.owner) : t('Create request', 'Crear solicitud')}</button>
+    </form>`;
+}
+
+function merchant(ctx) {
+  const { s, t, icon, money } = ctx;
+  const sales = s.requests.filter((r) => r.owner === s.actor);
+  const total = (status) =>
+    sales.filter((r) => r.status === status).reduce((sum, r) => sum + r.amount, 0);
+  const create = `<div class="panel stack"><div class="row"><span class="col-emblem">${icon('store')}</span>
+      <h2>${t('Request payment', 'Solicitar pago')}</h2></div>
+      ${orderForm(ctx)}${inviteStaff(ctx, 'checkout')}${staff(ctx, 'checkout')}
+      <small>${t('Net sales', 'Ventas netas')} · ${money(total('paid'))} · ${t('Refunds', 'Reembolsos')} · ${money(total('refunded'))}</small>
+    </div>`;
   const entries = [...s.requests]
     .reverse()
     .map((r) => request(ctx, r))
@@ -399,6 +562,8 @@ function merchant(ctx) {
       'Vende en persona con una solicitud de pago de un solo uso.'
     ),
     `<div class="col-pair">${create}<div class="panel stack"><h2>${t('Requests', 'Solicitudes')}</h2>
+      <form class="row" data-op="lookup"><label>${t('Scan or enter request', 'Escanea o escribe la solicitud')}<input name="code" placeholder="R1" required></label>
+      <button class="btn">${t('Review', 'Revisar')}</button></form>
       ${entries || `<p class="muted">${t('No requests yet.', 'Todavía no hay solicitudes.')}</p>`}</div></div>`
   );
 }
@@ -424,6 +589,10 @@ export function bindCollective({ s, act, t, toast }) {
               ...(vote ? { yes: type === 'group.yes' } : {}),
             }
           : { type, id };
+      if (['event.accept', 'event.withdraw', 'event.decline'].includes(type)) {
+        command.offer = id;
+        command.id = button.closest('[data-event]').dataset.event;
+      }
       button.disabled = true;
       try {
         await act(command);
@@ -438,29 +607,51 @@ export function bindCollective({ s, act, t, toast }) {
       const c = { type: form.dataset.op, ...Object.fromEntries(new FormData(form)) };
       const group = form.closest('[data-group]');
       if (group) c.id = group.dataset.group;
-      if (c.type === 'event.checkin') {
-        const id = form.closest('[data-event]').dataset.event;
-        const e = s.events.find((event) => event.id === id);
-        const pass = e.passes.find(
-          (p) => p.status === 'presented' && p.until > Date.now() && code(e, p) === c.code
+      if (c.type === 'event.gift') c.id = form.closest('[data-event]').dataset.event;
+      if (c.type === 'lookup') {
+        const r = s.requests.find(
+          (x) =>
+            x.payer === s.actor &&
+            x.id === c.code.trim().toLowerCase() &&
+            x.status === 'open' &&
+            Date.now() < x.expires
         );
-        if (!pass)
+        if (!r)
           return toast(
-            t(
-              'No matching active pass. Ask for a fresh code.',
-              'No hay un pase activo con ese código. Solicita uno nuevo.'
-            )
+            t('No open request for you.', 'No tienes una solicitud activa con ese código.')
           );
-        delete c.code;
-        Object.assign(c, { id, pass: pass.id, presentation: pass.presentation });
+        const target = root.querySelector(`[data-action="pos.pay"][data-ref="${r.id}"]`);
+        target?.scrollIntoView({ block: 'center' });
+        target?.focus();
+        return;
       }
-      for (const key of ['price', 'amount']) if (key in c) c[key] = Math.round(Number(c[key]) * 100);
+      if (c.type === 'event.checkin' || c.type === 'event.scan') {
+        const id = form.closest('[data-event]').dataset.event;
+        const [event, ticket, presentation, pin, ...extra] = c.code.trim().split('-');
+        if (
+          'e' + event !== id ||
+          !/^\d+$/.test(ticket) ||
+          !/^\d+$/.test(presentation) ||
+          extra.length ||
+          (c.type === 'event.scan' && !/^\d{8}$/.test(pin))
+        )
+          return toast(t('Ask the guest for a fresh code.', 'Pide al invitado un código nuevo.'));
+        delete c.code;
+        Object.assign(c, { id, pass: id + '-pass-' + ticket, presentation: Number(presentation) });
+        if (c.type === 'event.scan') c.pin = pin;
+      }
+      for (const key of ['price', 'amount'])
+        if (key in c) c[key] = Math.round(Number(c[key]) * 100);
       if ('capacity' in c) c.capacity = Number(c.capacity);
       if ('starts' in c) c.starts = new Date(c.starts).getTime();
       const submit = form.querySelector('button');
       submit.disabled = true;
       try {
-        if (await act(c)) form.reset();
+        if (await act(c)) {
+          form.reset();
+          if (['event.scan', 'event.checkin'].includes(c.type))
+            toast(t('Guest admitted', 'Ingreso registrado'));
+        }
       } finally {
         submit.disabled = false;
       }

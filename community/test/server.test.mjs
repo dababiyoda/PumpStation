@@ -7,8 +7,8 @@ import { verifyReceipt } from '../lib/store.mjs';
 
 // Exercise the HTTP protocol with independent ephemeral device keys, an
 // isolated loopback listener and the real reducers and SQLite transaction.
-async function sandbox(t) {
-  const server = makeServer();
+async function sandbox(t, accounts, extra = 0) {
+  const server = makeServer(':memory:', { accounts, extra });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise((resolve) => server.close(resolve)));
@@ -28,8 +28,8 @@ async function sandbox(t) {
   }
   async function role(actor) {
     const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-    const { token, fingerprint } = await send('/demo', {
-      actor,
+    const { token, fingerprint } = await send(accounts ? '/login' : '/demo', {
+      ...(accounts ? { code: accounts[actor] } : { actor }),
       publicKey: publicKey.export({ format: 'jwk' }),
     });
     function packet(path, data = {}, bearer = token) {
@@ -74,7 +74,11 @@ test('HTTP fixture selection binds the origin, grant, signing device, endpoint a
   await send('/read', read, 401);
   await send(
     '/act',
-    maya.packet('/act', { version: 0, command: { type: 'save.deposit', amount: 1 }, key: randomUUID() }),
+    maya.packet('/act', {
+      version: 0,
+      command: { type: 'save.deposit', amount: 1 },
+      key: randomUUID(),
+    }),
     401
   );
   assert.equal((await nico.read()).actor, 'nico');
@@ -125,7 +129,9 @@ test('HTTP two-worker race, private proof, one signed payout and safe retry', as
 
 test('HTTP reviewer sees evidence only during a dispute and cannot award themselves funds', async (t) => {
   const { role } = await sandbox(t);
-  const [owner, worker, reviewer, other] = await Promise.all(['nico', 'maya', 'sam', 'lea'].map(role));
+  const [owner, worker, reviewer, other] = await Promise.all(
+    ['nico', 'maya', 'sam', 'lea'].map(role)
+  );
   const id = 'g1';
   const { terms } = (await worker.read()).gigs.find((g) => g.id === id);
   const proof = 'Arranged all six buckets.';
@@ -166,4 +172,108 @@ test('local NFT replay is scoped to the holder and current state', async (t) => 
   await nico.act(4, { type: 'event.cancel', id: 'e2' });
   await send('/attest', maya.packet('/attest', { version: 4 }), 422);
   assert.equal((await maya.read()).version, 5);
+});
+
+import { accountCodes } from '../lib/accounts.mjs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+test('independent accounts reject role changes and support a third-party review', async (t) => {
+  const codes = accountCodes();
+  const { role, send } = await sandbox(t, codes);
+  const publicKey = generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({
+    format: 'jwk',
+  });
+  await send('/demo', { actor: 'sam', publicKey }, 403);
+  await send('/login', { actor: 'sam', code: codes.maya, publicKey }, 403);
+  await send('/login', { code: accountCodes().sam, publicKey }, 403);
+  const [worker, poster, reviewer, other] = await Promise.all(
+    ['maya', 'nico', 'sam', 'lea'].map(role)
+  );
+  const view = await worker.read();
+  assert.equal(view.mode, 'accounts');
+  assert.equal(view.actor, 'maya');
+  await send('/read', worker.packet('/read', { actor: 'sam' }), 403);
+  await send('/read', worker.packet('/read', {}, reviewer.token), 403);
+  await worker.act(
+    0,
+    { type: 'challenge.invite', to: 'nico', game: 'pulse', text: '', stake: 1 },
+    422
+  );
+  const id = 'g1',
+    terms = view.gigs.find((g) => g.id === id).terms;
+  await worker.act(0, { type: 'gig.claim', id, terms });
+  await worker.act(1, { type: 'gig.submit', id, text: 'Flowers ready.' });
+  await worker.act(2, { type: 'gig.approve', id }, 422);
+  await poster.act(2, { type: 'gig.dispute', id, text: 'Need a second opinion.' });
+  assert.equal((await other.read()).gigs.find((g) => g.id === id).proof, undefined);
+  const resolve = { type: 'gig.resolve', id, pay: true, text: 'Evidence confirms arrangement.' };
+  for (const u of [poster, other, worker]) await u.act(3, resolve, 422);
+  assert.equal((await reviewer.read()).gigs.find((g) => g.id === id).proof, 'Flowers ready.');
+  const key = randomUUID();
+  const done = await reviewer.act(3, resolve, 200, key);
+  assert.deepEqual(await reviewer.act(3, resolve, 200, key), done);
+  assert.equal((await worker.read()).me.balance, 30500);
+  assert.equal((await worker.read()).receipts.filter((r) => r.type === 'gig.resolve').length, 1);
+  await send('/revoke', worker.packet('/revoke'));
+  await send('/read', worker.packet('/read'), 401);
+});
+test('operator cannot open an independent account store as a tutorial or vice versa', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ps-mode-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const named of [true, false]) {
+    const path = join(dir, named ? 'accounts' : 'tutorial');
+    const options = { accounts: accountCodes() };
+    const server = makeServer(path, named ? options : {});
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    await new Promise((resolve) => server.close(resolve));
+    assert.throws(() => makeServer(path, named ? {} : options), /separate databases/);
+  }
+});
+
+test('PS-LOCAL-ALARM: 100 independent signed claimants, one funded $75 slot, ten seats', async (t) => {
+  const { role } = await sandbox(t, accountCodes(100), 100);
+  const owner = await role('nico');
+  const people = await Promise.all(Array.from({ length: 100 }, (_, i) => role('neighbor' + i)));
+  const before = await owner.read();
+  const post = await owner.act(before.version, {
+    type: 'gig.post',
+    title: 'Set up a neighborhood market',
+    detail: 'Place six tables.',
+    amount: 7500,
+    minutes: 60,
+    category: 'event',
+    area: 'Tampa',
+    miles: 0.3,
+    agent: false,
+  });
+  const listing = (await people[0].read()).gigs.find((g) => g.id === post.receipt.ref);
+  assert.equal(listing.status, 'open');
+  const claim = { type: 'gig.claim', id: listing.id, terms: listing.terms };
+  const start = performance.now();
+  const results = await Promise.all(people.map((p) => p.act(post.version, claim, null)));
+  t.diagnostic(
+    '100 local signed claim requests in ' + Math.round(performance.now() - start) + ' ms'
+  );
+  assert.equal(results.filter((x) => x.status === 200).length, 1);
+  assert.equal(results.filter((x) => x.status === 409 && x.data.error === 'STALE').length, 99);
+  const after = await owner.read();
+  assert.equal(after.me.balance, before.me.balance - 7500);
+  assert.equal(
+    after.gigs.find((g) => g.id === listing.id).worker,
+    people[results.findIndex((x) => x.status === 200)].actor
+  );
+  const loser = people[results.findIndex((x) => x.status === 409)];
+  await loser.act(after.version, claim, 422);
+  assert.equal((await loser.read()).gigs.find((g) => g.id === listing.id).status, 'claimed');
+  // Clients explicitly refresh after conflicts, never auto-retry a payment.
+  let version = after.version;
+  for (const [i, client] of people.entries()) {
+    const r = await client.act(version, { type: 'event.buy', id: 'e1' }, i < 10 ? 200 : 422);
+    if (i < 10) version = r.version;
+  }
+  const snapshot = await owner.read();
+  assert.equal(snapshot.events.find((e) => e.id === 'e1').sold, 10);
+  assert.equal(snapshot.version, after.version + 10);
 });

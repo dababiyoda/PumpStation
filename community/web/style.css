@@ -1040,3 +1040,21 @@ code,
   text-align: center;
   user-select: all;
 }
+
+.entry {
+  max-width: 430px;
+  margin: 10vh auto;
+  background: white;
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+}
+.entry input {
+  margin-top: 8px;
+}
+@media (min-width: 966px) {
+  aside {
+    max-height: calc(100vh - 116px);
+    overflow: auto;
+  }
+}

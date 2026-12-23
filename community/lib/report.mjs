@@ -54,7 +54,9 @@ export function report(store, until = Date.now()) {
     paid_after_review: state.gigs.filter(
       (g) => g.reviewedBy && g.status === 'paid' && within(g.closedAt)
     ).length,
-    admissions: events.filter((r) => r.type === 'event.checkin' && within(r.time)).length,
+    admissions: events.filter(
+      (r) => ['event.checkin', 'event.scan'].includes(r.type) && within(r.time)
+    ).length,
     group_payouts: events.filter((r) => r.type === 'group.vote' && r.amount > 0 && within(r.time))
       .length,
   };

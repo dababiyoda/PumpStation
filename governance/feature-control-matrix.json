@@ -123,7 +123,24 @@
         "community/web/learn.js",
         "community/web/games.js",
         "community/lib/handshake.mjs",
-        "community/web/meet.js"
+        "community/web/meet.js",
+        "community/lib/accounts.mjs",
+        "community/lib/recovery.mjs",
+        "community/lib/safety.mjs",
+        "community/safety.mjs",
+        "community/lib/deals.mjs",
+        "community/lib/assets.mjs",
+        "community/lib/crew.mjs",
+        "community/lib/challenges.mjs",
+        "community/lib/references.mjs",
+        "community/lib/machines.mjs",
+        "community/lib/operations.mjs",
+        "community/operations.mjs",
+        "community/lib/reversal.mjs",
+        "community/web/deals.js",
+        "community/web/crew.js",
+        "community/web/assets.js",
+        "community/web/machines.js"
       ],
       "authority_delta": {
         "expands_authority": false,
@@ -138,7 +155,7 @@
         {
           "threat_id": "T-016",
           "threat": "Duplicate claims, changed terms and conflicted payments.",
-          "control": "Check signed role and exact terms, serialize reservations and enforce one settlement, separate review and snapshot electorates.",
+          "control": "Bind independent test credentials to sessions, commit terms before funding, serialize holds and keep contested funds under review. Test simulator recovery and the local pause.",
           "evidence_ref": "community/README.md: Verification"
         }
       ],
@@ -159,7 +176,7 @@
       "recovery": {
         "procedure_ref": "community/README.md#recovery",
         "tested": true,
-        "test_ref": "community/test/store.test.mjs and community/test/server.test.mjs",
+        "test_ref": "community/test/store.test.mjs, community/test/deadlines.test.mjs and community/test/server.test.mjs",
         "last_exercised": "2026-12-23"
       },
       "agent_permissions": []
@@ -235,7 +252,8 @@
       "purpose": "Test signed outcomes, escrow and group approvals in a disposable Ethereum VM",
       "implementation_refs": [
         "community/chain/LocalPass.sol",
-        "community/chain/lab.mjs"
+        "community/chain/lab.mjs",
+        "community/chain/bridge.mjs"
       ],
       "authority_delta": {
         "expands_authority": false,

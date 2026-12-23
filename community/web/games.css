@@ -1,0 +1,43 @@
+.challenge {
+  border-top: 4px solid var(--green);
+}
+.pulse-chat {
+  background: var(--wash);
+  border-radius: 12px;
+  max-height: 140px;
+  overflow: auto;
+  padding: 12px;
+}
+.pulse-track {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 12px;
+  background: #122f2c;
+  border-radius: 14px;
+}
+.pulse-track i {
+  display: block;
+  aspect-ratio: 1;
+  background: #35544f;
+  border-radius: 50%;
+}
+.pulse-track .p0 {
+  background: #79efbf;
+}
+.pulse-track .p1 {
+  background: #ffcb68;
+}
+.pulse-track i:last-child {
+  outline: 2px dashed white;
+  outline-offset: 2px;
+}
+.challenge button:disabled:not([data-tile]) {
+  opacity: 0.55;
+}
+@media (max-width: 540px) {
+  #challenge-form > .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
