@@ -66,4 +66,3 @@ The day report for those 400 sales took 28 ms and matched the money record exact
 - **Cash** is what staff write down. The app does not hold it or confirm it.
 - **Delivery, shipping, printers and barcode scanners** are not built. Orders are for pickup.
 - **Rentals** need local insurance and safety rules checked before real use.
-- **On a shared phone**, the app may ask "is it you?" while a form is open. The form can then come up empty. The cause is in the shared page code (`web/kit.js`), so it is reported and not changed here.
