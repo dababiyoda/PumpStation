@@ -15,6 +15,21 @@ Open the page in two browsers, or one normal and one private window, and sign up
 
 `community/` on port 4317 is a separate **tutorial**. One visitor plays every role there, with its own database. It shares no account, balance or record with this app.
 
+## One system, three layers
+
+![PumpStation in three layers: what people do, what protects every deal, and the four control points it all stands on](docs/system.svg)
+
+Every activity passes the same twelve protections, and those stand on four control points: eligibility, routing, proof and settlement. The picture is drawn from the code and the register, so a part shows as working only when every requirement behind it has a passing test. `npm run neighborhood:map` redraws it.
+
+Dependencies only point down, and a test enforces it:
+
+- The app reaches the server only through `/api`.
+- Modules build on `core/`. `core/` never imports a module or the app.
+- Modules that are built and changed together form an area, listed in `system.mjs`. Inside an area, files may share helpers and tables. A module can also be split into a folder with its own name.
+- Between areas there are only uppercase services such as `SOCIAL` or `CHAIN`, and hooks.
+- A database table is written only by the area that creates it. The few exceptions are listed with reasons in `system.mjs`.
+- Banks, payment providers and blockchains are adapters. Nothing above an adapter may depend on which one is in use.
+
 ## How it fits together
 
 | Layer | File | Job |

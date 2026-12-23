@@ -20,6 +20,7 @@
     "neighborhood:console": "node --disable-warning=ExperimentalWarning community/neighborhood/console.mjs",
     "test:neighborhood": "node --disable-warning=ExperimentalWarning --test \"community/neighborhood/test/**/*.test.mjs\"",
     "test:neighborhood:browser": "node --disable-warning=ExperimentalWarning --test \"community/neighborhood/test/browser/*.browser.mjs\"",
-    "neighborhood:verify": "node --disable-warning=ExperimentalWarning community/neighborhood/verify.mjs"
+    "neighborhood:verify": "node --disable-warning=ExperimentalWarning community/neighborhood/verify.mjs",
+    "neighborhood:map": "node --disable-warning=ExperimentalWarning community/neighborhood/system.mjs"
   }
 }

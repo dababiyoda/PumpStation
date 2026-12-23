@@ -28,7 +28,13 @@ import federation from './federation.mjs';
 import immune from './immune.mjs';
 import business from './business.mjs';
 import path from './path.mjs';
+import insight from './insight.mjs';
+import buying from './buying.mjs';
+import foundry from './foundry.mjs';
+import plans from './plans.mjs';
+import accounts from './accounts.mjs';
+import anchor from './anchor.mjs';
 
 /** Every capability the server runs. Order matters only where one module's tables reference another's. */
-export const modules = [identity, { name: 'settle', migrations: settleSql, audits: [auditSettlement] }, agreement, feed, money, work, social, alarm, handshake, compiler, pay, rails, shop, rent, chain, groups, events, rights, creator, games, mandates, machines, learn, parent, capital, proof, federation, immune, business, path];
+export const modules = [identity, { name: 'settle', migrations: settleSql, audits: [auditSettlement] }, agreement, feed, money, work, social, alarm, handshake, compiler, pay, rails, shop, rent, chain, groups, events, rights, creator, games, mandates, machines, learn, parent, capital, proof, federation, immune, business, path, insight, buying, foundry, plans, accounts, anchor];
 export default modules;
