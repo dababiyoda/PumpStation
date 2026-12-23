@@ -85,6 +85,16 @@ function fund(s, g, now) {
   g.fundedAt = now;
 }
 
+// Disclosed deadlines are exclusive. At or after one, every command that would
+// move money lands in the same held state as expiry, so ordering cannot matter.
+const overdue = (g, now) => ['claimed', 'submitted'].includes(g.status) && now >= g.deadline;
+function routeToReview(g, now) {
+  g.status = 'disputed';
+  g.reason = 'Deadline passed. Independent review required.';
+  g.routedAt = now;
+  g.deadline = null;
+}
+
 function settle(s, g, now, pay) {
   check(RESERVED.has(g.status), 'No funds are held.');
   check(!pay || (g.worker && g.proof), 'Payment requires work evidence.');
@@ -157,7 +167,8 @@ function post(s, owner, c, now, translation = null) {
 }
 
 export function exchange(s, actor, c, now) {
-  check(typeof actor === 'string' && Object.hasOwn(s.users, actor), 'Unknown account.');
+  const clock = actor === 'clock' && c?.type === 'gig.expire';
+  check(clock || (typeof actor === 'string' && Object.hasOwn(s.users, actor)), 'Unknown account.');
   check(integer(now, 0, Number.MAX_SAFE_INTEGER - 2 * DAY), 'Invalid time.');
   check(c && typeof c.type === 'string' && Object.hasOwn(FIELDS, c.type), 'Unknown gig action.');
   check(
@@ -209,11 +220,14 @@ export function exchange(s, actor, c, now) {
         worker && !g.proof && ['claimed', 'disputed'].includes(g.status),
         'Only the assigned worker can submit evidence once.'
       );
-      const overdue = g.status === 'claimed' && now >= g.deadline;
+      const late = overdue(g, now);
       g.proof = line(c.text);
       g.submittedAt = now;
-      if (overdue || g.status === 'disputed') {
-        if (overdue) g.reason = 'Late evidence. Independent review required.';
+      if (late || g.status === 'disputed') {
+        if (late) {
+          g.reason = 'Late evidence. Independent review required.';
+          g.routedAt = now;
+        }
         g.status = 'disputed';
         g.deadline = null;
       } else {
@@ -224,8 +238,18 @@ export function exchange(s, actor, c, now) {
     }
     case 'gig.approve':
       check(owner && g.status === 'submitted', 'The poster must approve submitted work.');
+      if (overdue(g, now)) {
+        routeToReview(g, now);
+        break;
+      }
       return settle(s, g, now, true);
     case 'gig.dispute':
+      // A case routed by the clock still needs a participant's own account of it.
+      if (g.status === 'disputed' && g.routedAt && !g.disputedBy && (owner || worker)) {
+        g.reason = line(c.text);
+        g.disputedBy = actor;
+        break;
+      }
       check(
         (owner || worker) && ['claimed', 'submitted'].includes(g.status),
         'Only participants may open a case on active work.'
@@ -249,10 +273,8 @@ export function exchange(s, actor, c, now) {
     }
     case 'gig.expire':
       if (g.status === 'claimed' || g.status === 'submitted') {
-        check(now >= g.deadline, 'The deadline has not passed.');
-        g.status = 'disputed';
-        g.reason = 'Deadline passed. Independent review required.';
-        g.deadline = null;
+        check(overdue(g, now), 'The deadline has not passed.');
+        routeToReview(g, now);
         break;
       }
       check(now >= g.expires && ['draft', 'open'].includes(g.status), 'This offer cannot be expired.');
@@ -270,6 +292,10 @@ export function exchange(s, actor, c, now) {
         (owner && g.status === 'open') || (worker && g.status === 'claimed'),
         'Active work must go through review.'
       );
+      if (overdue(g, now)) {
+        routeToReview(g, now);
+        break;
+      }
       return settle(s, g, now, false);
     case 'gig.comment':
       check(

@@ -9,6 +9,8 @@ export const people = Object.freeze({
   lea: 'Lea Park',
   sam: 'Sam Brooks',
 });
+// The server's own timekeeper. It can only close overdue items into review.
+export const CLOCK = 'clock';
 const check = (ok, message = 'Invalid request') => {
   if (!ok) throw new Error(message);
 };
@@ -122,7 +124,10 @@ function game(s, actor, c, now) {
 
 export function apply(s, actor, c, now) {
   check(
-    typeof actor === 'string' && Object.hasOwn(people, actor) && c && typeof c.type === 'string',
+    typeof actor === 'string' &&
+      c &&
+      typeof c.type === 'string' &&
+      (Object.hasOwn(people, actor) || (actor === CLOCK && c.type === 'gig.expire')),
     'Unknown role or operation'
   );
   const lane = c.type.split('.')[0];
