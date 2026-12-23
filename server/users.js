@@ -8,11 +8,11 @@
  * the lowercase form would give a returning user a second, empty record. So the
  * lookup accepts both spellings and settles the record on lowercase.
  */
-function findOrCreateUser(User, checksum, { address, email, now = new Date() }) {
+async function findOrCreateUser(User, checksum, { address, email, now = new Date() }) {
   const lower = address.toLowerCase();
   const set = { address: lower, lastLoginAt: now };
   if (email) set.email = email;
-  return User.findOneAndUpdate(
+  const write = () => User.findOneAndUpdate(
     { address: { $in: [lower, checksum(lower)] } },
     { $set: set },
     {
@@ -24,6 +24,14 @@ function findOrCreateUser(User, checksum, { address, email, now = new Date() }) 
       sort: { address: -1 },
     },
   );
+  try {
+    return await write();
+  } catch (err) {
+    // Two first logins of one wallet can both find nothing; the unique index
+    // refuses the second insert. The record exists now, so once more is enough.
+    if (err && err.code === 11000) return write();
+    throw err;
+  }
 }
 
 module.exports = { findOrCreateUser };

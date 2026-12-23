@@ -24,6 +24,9 @@ for (const [name, env] of [
   ['production over http', { ...PROD, AUTH_URI: 'http://pump.example' }],
   ['a URI for another host', { ...PROD, AUTH_URI: 'https://other.example' }],
   ['a URI that is not a URL', { AUTH_URI: 'pump' }],
+  ['http on a public site, whatever NODE_ENV says', { NODE_ENV: 'prod', AUTH_DOMAIN: 'p.example', AUTH_URI: 'http://p.example' }],
+  ['white space in the URI', { AUTH_URI: 'http://localhost:3001 ' }],
+  ['an allowed origin that can never match', { ALLOWED_ORIGINS: 'https://a.example/' }],
   ['a chain id that is not a number', { CHAIN_ID: 'mainnet' }],
   ['a proxy count of "true"', { TRUST_PROXY_HOPS: 'true' }],
 ]) {

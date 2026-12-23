@@ -85,6 +85,57 @@ test('ten simultaneous uses of one signature authenticate once', async () => {
   assert.equal(results.filter((r) => r.status === 200).length, 1);
 });
 
+test('the running server binds the message to its configured site and chain', async () => {
+  const wallet = ethers.Wallet.createRandom();
+  const { message, issuedAt, expiresAt } = await (await post('/api/auth/challenge', { address: wallet.address })).json();
+  const lines = message.split('\n');
+  assert.equal(lines[0], 'localhost:3001 wants you to sign in with your Ethereum account:');
+  assert.equal(lines[1], wallet.address);
+  assert.ok(lines.includes(`URI: ${OWN}`));
+  assert.ok(lines.includes('Chain ID: 1'));
+  assert.equal(Date.parse(expiresAt) - Date.parse(issuedAt), 5 * 60 * 1000);
+});
+
+test('every page carries the script and framing restrictions', async () => {
+  const { headers } = await fetch(`${base}/`);
+  const csp = headers.get('content-security-policy');
+  for (const rule of ["default-src 'self'", "script-src 'self'", "object-src 'none'", "frame-ancestors 'none'"]) {
+    assert.ok(csp.split(';').map((r) => r.trim()).includes(rule), rule);
+  }
+  assert.equal(headers.get('x-frame-options'), 'DENY');
+  assert.equal(headers.get('x-content-type-options'), 'nosniff');
+});
+
+test('one client gets 20 verifications a minute, and one IPv6 network is one client', async () => {
+  const statuses = [];
+  for (let i = 1; i <= 21; i += 1) {
+    statuses.push((await post('/api/connect-wallet', {}, { ip: `2001:db8:1:1::${i.toString(16)}` })).status);
+  }
+  assert.equal(statuses[19], 401);
+  assert.equal(statuses[20], 429);
+  assert.equal((await post('/api/connect-wallet', {}, { ip: '2001:db8:1:100::1' })).status, 401);
+});
+
+test('an email is stored only when it looks like one', async () => {
+  for (const [email, stored] of [['a@example.test', 'a@example.test'], ['nope', undefined],
+    [{ $gt: '' }, undefined], [`${'a'.repeat(250)}@example.test`, undefined]]) {
+    const login = await signedLogin(ethers.Wallet.createRandom());
+    const { user } = await (await post('/api/connect-wallet', { ...login, email })).json();
+    assert.equal(user.email, stored);
+  }
+});
+
+test('a storage failure is a logged 500, and health reports a missing database', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  t.mock.method(User, 'findOneAndUpdate', async () => { throw new Error('down'); });
+  const login = await signedLogin(ethers.Wallet.createRandom());
+  const res = await post('/api/connect-wallet', login);
+  assert.equal(res.status, 500);
+  assert.deepEqual(await res.json(), { error: 'storage error' });
+  assert.equal(logged.mock.callCount(), 1);
+  assert.equal((await fetch(`${base}/api/health`)).status, 503);
+});
+
 test('a login returns an identity and no authority', async () => {
   const login = await signedLogin(ethers.Wallet.createRandom());
   const res = await post('/api/connect-wallet', login);

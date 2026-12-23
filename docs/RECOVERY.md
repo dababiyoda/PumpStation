@@ -22,7 +22,7 @@ any consequential feature in that state.
 | Challenge flooding from one source | `429` with `RateLimit-*` headers | 10 challenges/min/IP |
 | Signature grinding | `429`, and each nonce dies on first attempt | 20 verifications/min/IP |
 | Private key of a user compromised | Not detectable by this service | The user's own wallet; this service holds no keys |
-| All 10 000 challenge slots held by many addresses (about 200 sources at the limit) | `503 capacity` for everyone | Clears within 5 minutes of the flood ending; block sources at the proxy |
+| All 10 000 challenge slots held by many addresses (about 200 IPv4 addresses or IPv6 /56 networks at the limit; one holder of an IPv6 /48 has enough) | `503 capacity` for everyone | Clears within 5 minutes of the flood ending; block sources at the proxy |
 | Every user behind a proxy limited together | `429` for unrelated users | `TRUST_PROXY_HOPS` set to the real number of proxies |
 | Process restart | Pending challenges lost | Users re-request; challenges are 5 minutes old at most |
 
@@ -38,12 +38,13 @@ no treasury path exists from this feature. Maximum financial loss is $0.
 2. **Invalidate every pending challenge.** Restart the process. The nonce store
    is in memory, so this is complete and immediate — no challenge survives a
    restart, by design.
-3. **Confirm the invalidation.** `GET /api/health` returns `ok: true`; any
+3. **Confirm the invalidation.** `GET /api/health` returns 200 (503 means
+   the database is down); any
    previously issued nonce now fails with `unknown_or_expired_nonce`.
-4. **Check for authentication bypass.** Run the auth suite against the running
-   build: `cd server && npm test`. The replay, expiry, cross-domain and
-   address-mismatch cases must all pass. If any fails, the deployed build is not
-   the reviewed build.
+4. **Check for authentication bypass.** Compare the commit being served with the
+   reviewed one, then run `cd server && npm test` on that commit. The suite tests
+   the checkout, not the live process. On the live site, log in with a throwaway
+   wallet and send the same request again: the second must return 401.
 5. **Reduce the window.** If grinding continues, lower `ttlMs` on the
    `NonceStore` and the `max` on both limiters, then restart.
 6. **Restart requires verified correction.** Do not restore `ALLOWED_ORIGINS`

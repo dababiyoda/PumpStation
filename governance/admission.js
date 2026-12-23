@@ -74,7 +74,13 @@ function ruleWellFormed(feature) {
 function isConsequential(feature) {
   const authority = feature.authority_delta || {};
   const exposure = feature.financial_exposure || {};
-  return Boolean(authority.expands_authority) || Boolean(exposure.expands_exposure);
+  // Only a record that says "no" on both counts, risks nothing and gives no
+  // agent a permission is exempt. A flag its own record contradicts, or leaves
+  // out, does not switch the rules off.
+  return authority.expands_authority !== false
+    || exposure.expands_exposure !== false
+    || (exposure.max_at_risk_usd !== undefined && exposure.max_at_risk_usd !== 0)
+    || (feature.agent_permissions || []).length > 0;
 }
 
 /**
@@ -171,6 +177,13 @@ function ruleNoUnrestrictedPermission(feature) {
       out.push(reject('R4-no-unrestricted-permission',
         `role '${role}' has no finite spending_ceiling_usd: unrestricted spend`));
     }
+    const worst = (feature.blast_radius || {}).max_loss_usd;
+    if (isFiniteNumber(permission.spending_ceiling_usd) && isFiniteNumber(worst)
+        && permission.spending_ceiling_usd > worst) {
+      out.push(reject('R4-no-unrestricted-permission',
+        `role '${role}' may spend ${permission.spending_ceiling_usd}, more than the stated ` +
+        `worst case of ${worst}`));
+    }
     const actions = permission.actions || [];
     if (actions.length === 0) {
       out.push(reject('R4-no-unrestricted-permission',
@@ -182,9 +195,9 @@ function ruleNoUnrestrictedPermission(feature) {
           `role '${role}' uses wildcard action '${action}': permissions must be enumerated`));
       }
     }
-    if (!permission.expires) {
+    if (!/^\d{4}-\d{2}-\d{2}/.test(permission.expires || '') || Number.isNaN(Date.parse(permission.expires))) {
       out.push(reject('R4-no-unrestricted-permission',
-        `role '${role}' has no expiry: a permanent grant cannot be revoked by lapsing`));
+        `role '${role}' has no expiry date: a permanent grant cannot be revoked by lapsing`));
     }
   }
   return out;
@@ -362,7 +375,11 @@ function admit(feature) {
  * must not be the way past the gate.
  */
 function admitMatrix(matrix) {
-  const results = (matrix.features || []).map(admit);
+  if (!matrix || !Array.isArray(matrix.features) || matrix.features.length === 0) {
+    // A misspelt or empty matrix must not read as "nothing wrong".
+    throw new Error("the matrix has no 'features' list, so nothing was checked");
+  }
+  const results = matrix.features.map(admit);
   const blocking = results.filter(
     (r) => !r.admitted && !NOT_LIVE.has(r.status),
   );

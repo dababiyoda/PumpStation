@@ -35,12 +35,16 @@ function loadAuthConfig(env = process.env) {
   }
   const domain = env.AUTH_DOMAIN || LOCAL_DOMAIN;
   const uri = env.AUTH_URI || `http://${domain}`;
+  // The text is signed as written, so it must be exactly what a parser reads.
+  if (/\s/.test(uri)) fail('AUTH_URI contains white space');
   const url = originOf(uri, 'AUTH_URI');
   if (url.host !== domain) {
     fail(`AUTH_URI host '${url.host}' is not AUTH_DOMAIN '${domain}'`);
   }
-  if (production && url.protocol !== 'https:') {
-    fail('AUTH_URI must be https when NODE_ENV=production');
+  // Whatever NODE_ENV says: a misspelt value must not turn the rule off.
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && (production || !local)) {
+    fail('AUTH_URI must be https for any site but localhost');
   }
 
   const chainId = Number(env.CHAIN_ID || 1);
@@ -61,6 +65,12 @@ function loadAuthConfig(env = process.env) {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+  for (const origin of allowed) {
+    // A browser sends the bare origin; 'https://a.example/' would never match.
+    if (originOf(origin, 'ALLOWED_ORIGINS').origin !== origin) {
+      fail(`ALLOWED_ORIGINS entry '${origin}' is not a bare origin such as https://a.example`);
+    }
+  }
 
   return {
     domain,

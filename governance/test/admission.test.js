@@ -431,3 +431,38 @@ test('nothing in this repository claims to be deployed', () => {
   );
   assert.deepEqual(matrix.features.filter((f) => f.status === 'DEPLOYED'), []);
 });
+
+test('flags the record itself contradicts do not switch the rules off', () => {
+  const quiet = {
+    feature_id: 'x', name: 'x', status: 'DEPLOYED', purpose: 'x', implementation_refs: ['a.js'],
+    authority_delta: { expands_authority: false }, financial_exposure: { expands_exposure: false, max_at_risk_usd: 0 },
+    threats_mitigated: [], threats_introduced: [], agent_permissions: [],
+    blast_radius: { bounded: false, max_loss_usd: null, scope: '' }, recovery: { tested: false },
+  };
+  const agent = { role: 'treasury-agent', actions: ['treasury.transfer'], spending_ceiling_usd: 1e15, expires: '2027-01-01' };
+  assert.equal(admit(quiet).admitted, true);
+  for (const change of [
+    { agent_permissions: [agent] },
+    { financial_exposure: { expands_exposure: false, max_at_risk_usd: 1e9 } },
+    { authority_delta: {} },
+    { financial_exposure: {} },
+  ]) {
+    assert.equal(admit({ ...quiet, ...change }).admitted, false, JSON.stringify(change));
+  }
+});
+
+test('an agent ceiling above the worst case, or an expiry that is not a date, is refused', () => {
+  const rules = (permission) => admit({
+    blast_radius: { bounded: true, max_loss_usd: 10, scope: 's' },
+    agent_permissions: [{ role: 'r', actions: ['a'], spending_ceiling_usd: 10, expires: '2027-01-01', ...permission }],
+  }).rejections.filter((r) => r.rule.startsWith('R4'));
+  assert.equal(rules({}).length, 0);
+  assert.equal(rules({ spending_ceiling_usd: 11 }).length, 1);
+  assert.equal(rules({ expires: 'never' }).length, 1);
+});
+
+test('a matrix without features is an error, not a pass', () => {
+  for (const matrix of [{}, { feature: [] }, { features: [] }, { features: {} }, null]) {
+    assert.throws(() => admitMatrix(matrix), /nothing was checked/);
+  }
+});

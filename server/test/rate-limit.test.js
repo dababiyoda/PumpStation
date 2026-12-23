@@ -64,3 +64,19 @@ test('middleware answers 429 without calling next', () => {
   assert.equal(statusCode, 429);
   assert.equal(headers['RateLimit-Limit'], '1');
 });
+
+test('addresses of one IPv6 network share a key; mapped IPv4 is plain IPv4', () => {
+  const { clientKey } = require('../middleware/rate-limit');
+  const one = ['2001:db8:1:1::1', '2001:0db8:0001:0001:ffff:1:2:3', '2001:db8:1:1::192.0.2.1'].map(clientKey);
+  assert.deepEqual(new Set(one), new Set(['2001:db8:1:0::/56']));
+  assert.equal(clientKey('2001:db8:1:1ff::1'), '2001:db8:1:100::/56');
+  assert.equal(clientKey('2001:db8::1'), '2001:db8:0:0::/56');
+  assert.equal(clientKey('::1'), '0:0:0:0::/56');
+  assert.equal(clientKey('::ffff:192.0.2.1'), clientKey('192.0.2.1'));
+});
+
+test('the default stores are bounded', () => {
+  const { DEFAULT_MAX_PENDING, DEFAULT_TTL_MS } = require('../auth/siwe');
+  assert.equal(DEFAULT_MAX_PENDING, 10000);
+  assert.equal(DEFAULT_TTL_MS, 5 * 60 * 1000);
+});

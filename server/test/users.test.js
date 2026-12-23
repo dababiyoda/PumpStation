@@ -42,6 +42,15 @@ test('one record per wallet in a real database', { skip: !uri && 'MONGODB_TEST_U
     assert.ok(first.createdAt);
   });
 
+  await t.test('simultaneous first logins of one wallet all succeed on one record', async () => {
+    for (let i = 0; i < 20; i += 1) {
+      const wallet = ethers.Wallet.createRandom();
+      const users = await Promise.all(Array.from({ length: 10 }, () => login(wallet)));
+      assert.equal(new Set(users.map((u) => String(u._id))).size, 1);
+      assert.equal(await raw.countDocuments({ address: wallet.address.toLowerCase() }), 1);
+    }
+  });
+
   await t.test('two existing records do not stop a login', async () => {
     const wallet = ethers.Wallet.createRandom();
     await raw.insertOne({ address: wallet.address, email: 'old@example.test' });

@@ -81,7 +81,13 @@ app.use(express.json({ limit: '16kb' }));
 // working directory, so the files served depended on where node was started.
 app.use(express.static(path.join(__dirname, '..', 'client')));
 
-mongoose.connect(MONGODB_URI);
+// Requests fail after 5 seconds without a database, instead of 30.
+mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 }).catch((err) => {
+  // mongoose does not retry a failed first connection. Exit, so a supervisor
+  // restarts the process instead of leaving one that can never log anyone in.
+  console.error(`database connection failed at start: ${err.name}`);
+  process.exit(1);
+});
 
 const userSchema = new mongoose.Schema({
   // No `lowercase: true`: mongoose applies it to queries too, which would hide
@@ -153,12 +159,14 @@ app.post('/api/connect-wallet', verifyLimiter, async (req, res) => {
   } catch (err) {
     // Storage failure must not be reported as an authentication failure: the
     // two have different responses and conflating them hides outages.
+    console.error(`login storage error: ${err.name} ${err.code || ''}`.trim());
     return res.status(500).json({ error: 'storage error' });
   }
 });
 
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, mongo: mongoose.connection.readyState === 1 });
+  const mongo = mongoose.connection.readyState === 1;
+  res.status(mongo ? 200 : 503).json({ ok: mongo, mongo });
 });
 
 // Express's default handler answers with an HTML page and, outside production,

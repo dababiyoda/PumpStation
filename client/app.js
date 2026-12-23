@@ -71,7 +71,12 @@ async function connect() {
     el('message').textContent = challenge.message;
     el('message-block').hidden = false;
 
-    setStatus('Check your wallet and review the message before approving.');
+    setStatus('Read the message below, then choose "Sign this message".');
+    await new Promise((resolve) => {
+      el('sign').addEventListener('click', resolve, { once: true });
+    });
+
+    setStatus('Check that your wallet shows the same message before approving.');
     const signature = await window.ethereum.request({
       method: 'personal_sign',
       params: [challenge.message, address],
@@ -93,6 +98,7 @@ async function connect() {
     setStatus(rejected ? 'Signature declined.' : (err.message || 'Connection failed.'),
       rejected ? 'info' : 'error');
   } finally {
+    el('message-block').hidden = true;
     button.disabled = false;
   }
 }

@@ -56,6 +56,9 @@ REJECT  treasury-multisig       [PROPOSED]
         ✗ R7  expands financial exposure with a null max_at_risk_usd
 ```
 
+The gate reads what a record declares. It cannot tell that a declaration is
+false, and it does not look for features nobody registered. Reviewers do.
+
 ## Wallet authentication
 
 The previous implementation verified signatures over a module-level constant:
@@ -84,8 +87,8 @@ The client carries no third-party scripts. React, ReactDOM, Babel and ethers
 were being loaded from two CDNs with no Subresource Integrity onto a page that
 triggers wallet signature prompts — the exact wallet-drainer path. None were
 necessary; MetaMask's injected provider does all of it. The CSP is now
-`script-src 'self'`, and the exact message plus its plain-English limits are
-shown before the wallet prompt.
+`script-src 'self'`. The page shows the exact message and its plain-English
+limits, and opens the wallet only when the user chooses "Sign this message".
 
 ## Layout
 
@@ -128,7 +131,7 @@ Control of one wallet key, once, on this site. Nothing more:
 
 | Question | Answered here? |
 |---|---|
-| Does the caller control this key now? | Yes |
+| Did the holder of this key sign for this site in the last five minutes? | Yes |
 | Is the caller a known participant of the institution? | No |
 | May the caller do some operation? | No: no session, token or role is issued |
 | May the caller move money? | No: no such path exists |
