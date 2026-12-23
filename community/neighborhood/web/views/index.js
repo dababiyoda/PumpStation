@@ -16,5 +16,6 @@ import machines from './machines.js';
 import learn from './learn.js';
 import proof from './proof.js';
 import ops from './ops.js';
+import path from './path.js';
 
-export default [near, deals, money, create, account, desk, social, handshake, pay, shop, groups, events, creator, games, machines, learn, proof, ops];
+export default [near, deals, money, create, account, desk, social, handshake, pay, shop, groups, events, creator, games, machines, learn, proof, ops, path];

@@ -8,3 +8,5 @@ export const cards = {};
 export const profileActions = [];
 /** Sections on someone's profile: (profile) => Node | null */
 export const profileParts = [];
+/** Above the feed, at most one shown: () => Node | null */
+export const feedTop = [];
