@@ -1,0 +1,174 @@
+.lf {
+  max-width: 900px;
+  width: 100%;
+  margin-inline: auto;
+  line-height: 1.48;
+}
+.lf .panel {
+  align-content: start;
+  min-width: 0;
+}
+.lf h2 {
+  font-size: 1.17rem;
+  line-height: 1.24;
+}
+.lf-head {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #123f36;
+  color: #fff;
+  padding: clamp(22px, 4vw, 36px);
+  border-radius: 16px;
+}
+.lf-head:after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: -66px;
+  top: 38%;
+  width: 168px;
+  aspect-ratio: 1;
+  border: 1px solid #a2eccb55;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 22px #a2eccb1a,
+    0 0 0 44px #a2eccb14,
+    0 0 0 66px #a2eccb0a;
+}
+.lf-head .eyebrow {
+  color: #acedd1;
+}
+.lf-head h1 {
+  font-size: clamp(1.65rem, 3.5vw, 2.3rem);
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  color: inherit;
+  margin: 12px 0;
+}
+.lf-head p {
+  color: #def2e8;
+  max-width: 540px;
+}
+.lf-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 16px;
+}
+.lf-inputs,
+.lf-paths {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.lf-inputs label {
+  font-weight: 600;
+  font-size: 0.85rem;
+  min-width: 0;
+}
+.lf-inputs input {
+  font-size: 1rem;
+  margin-top: 6px;
+  padding-inline: 10px;
+}
+.lf-result {
+  display: grid;
+  gap: 2px;
+  background: #e2f7ed;
+  color: #133e32;
+  padding: 16px;
+  border-radius: 12px;
+  font-size: 0.94rem;
+}
+.lf-result strong {
+  font-size: 1.4rem;
+  letter-spacing: -0.035em;
+}
+.lf .muted,
+.lf [role='status'] {
+  font-size: 0.88rem;
+}
+.lf .row {
+  flex-wrap: wrap;
+}
+.lf .row .muted {
+  flex: 1;
+  min-width: 154px;
+}
+.lf .lf-story {
+  background: #fbf4e7;
+  border-color: #eee5d3;
+}
+.lf-paths label,
+.lf-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.91rem;
+  cursor: pointer;
+}
+.lf-option {
+  align-items: start;
+}
+.lf-option[hidden],
+.lf [role='status']:empty {
+  display: none;
+}
+.lf-paths label {
+  padding: 12px;
+  border: 1px solid #d7e5de;
+  border-radius: 12px;
+  font-weight: 600;
+}
+.lf-paths label:has(:checked) {
+  border-color: #17634f;
+  background: #e2f7ed;
+}
+.lf-paths label:has(:focus-visible) {
+  outline: 2px solid #17634f;
+  outline-offset: 2px;
+}
+.lf-paths svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: #20604c;
+}
+.lf input:is([type='radio'], [type='checkbox']) {
+  accent-color: #16624d;
+  appearance: auto;
+  margin: 0;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+}
+.lf input[type='checkbox'] {
+  margin-top: 3px;
+}
+.lf .btn:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+@media (max-width: 940px) {
+  .lf-grid {
+    grid-template-columns: 1fr;
+  }
+  .lf-paths {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .lf-paths {
+    grid-template-columns: 1fr;
+  }
+  .lf .panel {
+    padding: 17px;
+  }
+  .lf-head:after {
+    display: none;
+  }
+  .lf-inputs {
+    gap: 6px;
+  }
+}
