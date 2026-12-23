@@ -4,5 +4,17 @@ import deals from './deals.js';
 import money from './money.js';
 import create from './create.js';
 import desk from './desk.js';
+import social from './social.js';
+import handshake from './handshake.js';
+import pay from './pay.js';
+import shop from './shop.js';
+import groups from './groups.js';
+import events from './events.js';
+import creator from './creator.js';
+import games from './games.js';
+import machines from './machines.js';
+import learn from './learn.js';
+import proof from './proof.js';
+import ops from './ops.js';
 
-export default [near, deals, money, create, account, desk];
+export default [near, deals, money, create, account, desk, social, handshake, pay, shop, groups, events, creator, games, machines, learn, proof, ops];

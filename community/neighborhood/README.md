@@ -59,4 +59,13 @@ export default {
 
 Hooks other modules raise: `person.created(who)`, `contact.blocked(a, b)` → truthy refuses, `money.commit(who, asset, amount)` before any new hold or payment (throw to refuse), `agreement.active(a, terms)`, `agreement.submitted(a, terms, evidence)`, `agreement.approving(a, terms)`, `agreement.amended(a, terms, was)`, `agreement.closed(a, terms, { outcome, paid })`, `agreement.reopen(a, terms, role)` → truthy means the hold was taken care of, `feed.published(row)`, `feed.changed(ref, patch)`, `feed.hide(row)` → a reason string hides it, `me.export(person)` → object merged into the export.
 
-A view module in `web/views/` exports `{ routes, create, you }` and may push to the slots `openers`, `offerExtras`, `dealExtras`, `moneyActions`, `moneyPanels`, `deskPanels`. Build DOM with `h()`; never `innerHTML`, never inline `style` attributes in HTML (the content policy blocks them), never an outside URL.
+Modules may also declare `capabilities: [{ id, version, en, es, status, command, gate, proof }]`. `status` is one of `specified`, `implemented`, `tested`, `simulated`, `verified`, `eligible`, `activated`, `retired`. Nothing here is `activated`, and no module may raise its own status past `simulated`. `gate` names what a live version still needs. `proof` is the test file.
+
+Shared services other modules call:
+
+- `SOCIAL.card(ctx, { from, to, kind, ref, en, es })` puts a deal, challenge, request or pass into two people's conversation. It returns null when one has blocked the other.
+- `CHAIN.submit(ctx, { key, ref, contract, fn, args })` records a contract call inside your transaction. `chain.final(op)` is raised only after an independent verifier has seen it. Until then show it as waiting.
+- `PROOF.issue(ctx, { to, type, claims, ref })` issues a portable credential to its subject.
+- `GROUP.member(db, group, person)` returns a live group membership.
+
+A view module in `web/views/` exports `{ routes, create, you }` and may use `slots.js` (`chatActions`, `cards`, `profileActions`, `profileParts`) or push to the slots `openers`, `offerExtras`, `dealExtras`, `moneyActions`, `moneyPanels`, `deskPanels`. Build DOM with `h()`; never `innerHTML`, never inline `style` attributes in HTML (the content policy blocks them), never an outside URL.

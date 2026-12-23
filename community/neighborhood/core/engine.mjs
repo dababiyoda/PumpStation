@@ -312,6 +312,10 @@ export class Engine {
       return { ok: !problems.length, height: log.seq, head: log.hash, problems };
     });
   }
+  /** Every capability a module declares. The compiler and the operator read this same list. */
+  capabilities() {
+    return this.modules.flatMap((m) => (m.capabilities ?? []).map((c) => ({ ...c, module: m.name })));
+  }
   /** The complete machine-readable contract, derived from the same definitions the server enforces. */
   contract() {
     const list = (map, extra) => Object.fromEntries(Object.entries(map).sort().map(([k, v]) => [k, { module: v.module, who: v.who ?? 'member', ...extra(v), input: v.input.schema }]));
@@ -321,6 +325,7 @@ export class Engine {
       signer: createPublicKey(this.keys.public).export({ format: 'jwk' }),
       commands: list(this.commands, (v) => ({ scope: v.scope, organizationScope: v.org ?? null, agents: v.agents ?? false, stepUp: !!v.stepUp, worksWhilePaused: !!v.safe })),
       views: list(this.views, () => ({})),
+      capabilities: this.capabilities(),
       machines: Object.assign({}, ...this.modules.map((m) => m.machines ?? {})),
     };
   }

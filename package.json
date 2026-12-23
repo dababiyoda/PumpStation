@@ -18,7 +18,7 @@
     "community:report": "node community/report.mjs",
     "neighborhood": "node --disable-warning=ExperimentalWarning community/neighborhood/serve.mjs",
     "neighborhood:console": "node --disable-warning=ExperimentalWarning community/neighborhood/console.mjs",
-    "test:neighborhood": "node --disable-warning=ExperimentalWarning --test \"community/neighborhood/test/*.test.mjs\"",
+    "test:neighborhood": "node --disable-warning=ExperimentalWarning --test \"community/neighborhood/test/**/*.test.mjs\"",
     "test:neighborhood:browser": "node --disable-warning=ExperimentalWarning --test \"community/neighborhood/test/browser/*.browser.mjs\""
   }
 }
