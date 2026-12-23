@@ -23,5 +23,6 @@ import foundry from './foundry.js';
 import plans from './plans.js';
 import careers from './careers.js';
 import care from './care.js';
+import helper from './helper.js';
 
-export default [near, deals, money, create, account, desk, social, handshake, pay, shop, groups, events, creator, games, machines, learn, proof, ops, path, insight, buying, foundry, plans, careers, care];
+export default [near, deals, money, create, account, desk, social, handshake, pay, shop, groups, events, creator, games, machines, learn, proof, ops, path, insight, buying, foundry, plans, careers, care, helper];

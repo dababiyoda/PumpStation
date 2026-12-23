@@ -36,7 +36,8 @@ import accounts from './accounts.mjs';
 import anchor from './anchor.mjs';
 import careers from './careers.mjs';
 import care from './care.mjs';
+import helper from './helper.mjs';
 
 /** Every capability the server runs. Order matters only where one module's tables reference another's. */
-export const modules = [identity, { name: 'settle', migrations: settleSql, audits: [auditSettlement] }, agreement, feed, money, work, social, alarm, handshake, compiler, pay, rails, shop, rent, chain, groups, events, rights, creator, games, mandates, machines, learn, parent, capital, proof, federation, immune, business, path, insight, buying, foundry, plans, accounts, anchor, careers, care];
+export const modules = [identity, { name: 'settle', migrations: settleSql, audits: [auditSettlement] }, agreement, feed, money, work, social, alarm, handshake, compiler, pay, rails, shop, rent, chain, groups, events, rights, creator, games, mandates, machines, learn, parent, capital, proof, federation, immune, business, path, insight, buying, foundry, plans, accounts, anchor, careers, care, helper];
 export default modules;
