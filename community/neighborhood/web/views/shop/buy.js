@@ -1,5 +1,5 @@
 import { act, btn, confirm, deviceStore, empty, facts, field, form, go, h, icon, link, money, page, read, refresh, section, sheet, state, t, tag, toast, until, view, when, who } from '../../kit.js';
-import { askWhy, bill, cents, choose, common, endAt, lines, local, mins, picture, qty, say, share, steps, tips, url } from './bits.js';
+import { askWhy, bill, cents, choose, common, endAt, full, lines, local, mins, picture, qty, say, share, steps, tips, url } from './bits.js';
 
 /** The buyer's side: look, choose, see the exact total, set it aside, collect, and get help afterwards. */
 const clock = (m) => new Date(2000, 0, 2, 0, m).toLocaleTimeString(state.lang === 'es' ? 'es-US' : 'en-US', { hour: 'numeric', minute: '2-digit' });
@@ -60,7 +60,7 @@ async function shop({ id }) {
     s.works ? h('p.note', icon('store'), h('span', t('You work here.', 'Trabajas aquí.')), link(t('Open the counter', 'Abrir el mostrador'), 'counter/' + s.id)) : '',
     s.discounts.length ? h('ul.plain', s.discounts.map((d) => h('li', icon('percent'), h('b', local(d)), ` · ${d.percent ? `${d.percent}%` : money(d.amount)} ${t('off', 'de descuento')}${d.min ? t(` from ${money(d.min)}`, ` desde ${money(d.min)}`) : ''} · ${t('ends', 'termina')} ${until(d.ends_at)}`))) : '',
     s.items.length ? sections.map(([name, list]) => section(common(name) || (sections.length > 1 ? t('More', 'Más') : t('Menu', 'Menú')), h('div.list', list.map((i) => menuRow(s, i, taking))))) : empty('utensils', t('Nothing on the menu yet', 'Aún no hay nada en el menú'), ''),
-    s.items.some((i) => i.tax) ? h('p.muted', t(`Prices are before ${common(s.taxLabel)}. You see the full total before you agree.`, `Precios sin ${common(s.taxLabel)}. Verás el total completo antes de aceptar.`)) : '',
+    s.items.some((i) => i.tax) ? h('p.muted', t(`${common(s.taxLabel)} is added at the end. You see the full total before you agree.`, `${common(s.taxLabel)}: se suma al final. Verás el total completo antes de aceptar.`)) : '',
     s.hasMemberPrices && state.me?.signedIn ? h('p.note', icon('tag'), h('span', s.regular ? t('You get member prices here. The shop sees how many members it has, not who they are.', 'Tienes precios de miembro aquí. La tienda ve cuántos miembros hay, no quiénes son.') : t('Member prices are free. There are no points, and the shop never sees your name on a list.', 'Los precios de miembro son gratis. No hay puntos y la tienda nunca ve tu nombre en una lista.')), btn(s.regular ? t('Leave', 'Salir') : t('Get member prices', 'Quiero precios de miembro'), async () => (await act('shop.regular', { shop: s.id, on: !s.regular }, { as: null }), refresh()), { kind: 'small' })) : '',
     h('details', h('summary', t('Hours and other locations', 'Horario y otros locales')), s.hours.length ? facts(s.hours.map((x, i) => [i === today ? h('b', DAYS()[i]) : DAYS()[i], hoursText(x)])) : h('p', t('No fixed hours. It is open when it says so at the top.', 'Sin horario fijo. Está abierta cuando lo dice arriba.')), s.places.length ? h('div.list', s.places.map((p) => h('a.item', { href: '#shop/' + p.id }, icon('store'), h('span', p.name, h('small', p.spot))))) : ''),
     h('div.actions', btn(t('Share this menu', 'Compartir este menú'), () => share(s.card.name, url('shop/' + (s.card.handle ?? s.id))), { ic: 'share-2' })),
@@ -89,6 +89,7 @@ async function cart({ id }) {
   const f = { shop: s.id, lines: list, tip: 0, tipTo: undefined, note: '' };
   const total = h('div', { 'aria-live': 'polite' });
   const rows = h('div.list');
+  const tip = tips(s.tippable, (n, to) => (Object.assign(f, { tip: n, tipTo: to }), ask()));
   let q;
   const ask = async () => {
     try {
@@ -99,6 +100,7 @@ async function cart({ id }) {
       return void total.replaceChildren(h('p.error', { role: 'alert' }, say(e.message, e.es)));
     }
     go2.disabled = !q.taking;
+    tip.base(q.goods);
     go2.querySelector('span').textContent = t(`Set aside ${money(q.total)} and order`, `Apartar ${money(q.total)} y pedir`);
     total.replaceChildren(bill(q, { tipName: s.tippable.find((p) => p.id === f.tipTo)?.name }), q.taking ? '' : h('p.note.bad', icon('clock'), t('This shop is not taking orders right now.', 'Esta tienda no recibe pedidos en este momento.')));
     rules.replaceChildren(
@@ -160,7 +162,7 @@ async function cart({ id }) {
     h('p.muted', icon('map-pin'), ' ', t(`Collect at ${s.card.name}, ${s.spot}`, `Recoge en ${s.card.name}, ${s.spot}`)),
     rows,
     link(t('Add something else', 'Agregar algo más'), 'shop/' + s.id, { ic: 'plus' }),
-    tips(s.tippable, q ? q.goods : 0, (tip, to) => (Object.assign(f, { tip, tipTo: to }), ask())),
+    tip,
     noteField,
     section(t('What it comes to', 'Lo que suma'), total),
     h('div.dock', go2),
@@ -203,7 +205,7 @@ async function order({ id }) {
     await act('shop.order_cancel', { order: id, keep: o.owes }).finally(refresh);
   };
   const wrong = () => askWhy(t('Ask an independent person', 'Pedir ayuda independiente'), t('What happened?', '¿Qué pasó?'), t('Send for review', 'Enviar a revisión'), (reason) => act('agreement.dispute', { agreement: id, reason }), { hint: t('The money stays set aside until they decide.', 'El dinero sigue apartado hasta que decidan.') });
-  const swap = o.swap && live ? section(t('They suggest something else', 'Te sugieren otra cosa'), h('div.panel', facts([[t('Instead of', 'En vez de'), local(o.lines[o.swap.line])], [t('You would get', 'Recibirías'), `${o.swap.to.qty} × ${local(o.swap.to)}`], [t('Difference', 'Diferencia'), o.swap.more > 0 ? t(`${money(o.swap.more)} more`, `${money(o.swap.more)} más`) : o.swap.more < 0 ? t(`${money(-o.swap.more)} less`, `${money(-o.swap.more)} menos`) : t('Same price', 'Mismo precio')]]), h('p.muted', t('Nothing changes unless you say yes. If you say no, that item is left out and its price comes back.', 'Nada cambia si no aceptas. Si dices que no, ese producto queda fuera y su precio vuelve.')), h('div.actions', btn(o.swap.more > 0 ? t(`Yes, set aside ${money(o.swap.more)} more`, `Sí, apartar ${money(o.swap.more)} más`) : t('Yes, that is fine', 'Sí, está bien'), () => act('shop.order_swap_yes', { order: id, digest: o.swap.digest }).finally(refresh), { kind: 'primary' }), btn(t('No, leave it out', 'No, déjalo fuera'), () => act('shop.order_swap_no', { order: id }).finally(refresh))))) : '';
+  const swap = o.swap && live ? section(t('They suggest something else', 'Te sugieren otra cosa'), h('div.panel', facts([[t('Instead of', 'En vez de'), full(o.lines[o.swap.line])], [t('You would get', 'Recibirías'), `${o.swap.to.qty} × ${full(o.swap.to)}`], [t('Difference', 'Diferencia'), o.swap.more > 0 ? t(`${money(o.swap.more)} more`, `${money(o.swap.more)} más`) : o.swap.more < 0 ? t(`${money(-o.swap.more)} less`, `${money(-o.swap.more)} menos`) : t('Same price', 'Mismo precio')]]), h('p.muted', t('Nothing changes unless you say yes. If you say no, that item is left out and its price comes back.', 'Nada cambia si no aceptas. Si dices que no, ese producto queda fuera y su precio vuelve.')), h('div.actions', btn(o.swap.more > 0 ? t(`Yes, set aside ${money(o.swap.more)} more`, `Sí, apartar ${money(o.swap.more)} más`) : t('Yes, that is fine', 'Sí, está bien'), () => act('shop.order_swap_yes', { order: id, digest: o.swap.digest }).finally(refresh), { kind: 'primary' }), btn(t('No, leave it out', 'No, déjalo fuera'), () => act('shop.order_swap_no', { order: id }).finally(refresh))))) : '';
   return page(
     t(`Order ${o.number}`, `Pedido ${o.number}`),
     h('div.pay', { role: 'status' }, h('b.shop-state', title), text && h('small', text), open ? h('span', icon('lock'), t(`${money(o.held)} set aside`, `${money(o.held)} apartados`)) : o.returned ? h('span', icon('undo-2'), t(`${money(o.returned)} came back to you`, `Volvieron a ti ${money(o.returned)}`)) : ''),
@@ -259,7 +261,8 @@ async function payAt({ id, k }) {
   if (!id && !k) return typed();
   const f = {};
   const c = await view('shop.charge', ref);
-  const box = h('div.part', { 'aria-live': 'polite' });
+  const head = h('div', { 'aria-live': 'polite' });
+  const box = h('div.part');
   const mine = (x) => (id ? x.charge === id : x.key === k);
   const late = () => onceSent(NOT_SENT(), 'shop.charge_pay', mine, refresh);
   const held = h('div', (await unsent('shop.charge_pay', mine)) ? late() : '');
@@ -277,28 +280,32 @@ async function payAt({ id, k }) {
       throw e;
     }
   }, { kind: 'primary wide shop-go' });
+  const signed = state.me?.signedIn;
+  const redo = () => again().catch((x) => toast(say(x.message, x.es), 'bad'));
+  const tip = tips(c.tips && signed ? c.tippable : [], (n, to) => (Object.assign(f, { tip: n, tipTo: to }), redo()));
   const show = () => {
     const b = now.bill;
+    tip.base(b?.goods ?? 0);
     pay.disabled = !b;
     pay.querySelector('span').textContent = b ? t(`Pay ${money(b.total)} to ${c.shop.name}`, `Pagar ${money(b.total)} a ${c.shop.name}`) : t('Type the amount first', 'Primero escribe el monto');
-    box.replaceChildren(...(b ? [h('div.pay', h('b', money(b.total)), h('small', c.reason)), b.lines.length > 1 || b.lines[0].item ? lines(b.lines) : '', bill(b, { tipName: c.tippable.find((p) => p.id === f.tipTo)?.name })].filter(Boolean) : []));
+    head.replaceChildren(h('div.pay', b && h('b', money(b.total)), h('small', c.reason)));
+    box.replaceChildren(...(b ? [b.lines.length > 1 || b.lines[0].item ? lines(b.lines) : '', bill(b, { tipName: c.tippable.find((p) => p.id === f.tipTo)?.name })].filter(Boolean) : []));
   };
   const again = async () => {
     now = await view('shop.charge', { ...ref, ...f });
     show();
   };
   show();
-  const signed = state.me?.signedIn;
   return page(
     t(`${c.shop.name} asks you to pay`, `${c.shop.name} te pide pagar`),
     h('p.by', who({ name: c.shop.name, kind: 'org' }, t(`${c.seller} is at the counter · ${c.shop.spot}`, `Atiende ${c.seller} · ${c.shop.spot}`)), tag(t(`Good for ${until(c.until).replace(/^in /, '')}`, `Vence ${until(c.until)}`), '', 'clock')),
     held,
-    c.open ? h('p', h('b', c.reason)) : '',
+    head,
     c.open ? field('open-amount', t('Amount', 'Monto'), { type: 'money', required: true, onchange: (e) => {
       f.amount = cents(e.target.value) ?? undefined;
-      again().catch((x) => toast(say(x.message, x.es), 'bad'));
+      redo();
     } }) : '',
-    c.tips && signed ? tips(c.tippable, c.bill?.goods ?? 0, (tip, to) => (Object.assign(f, { tip, tipTo: to }), again().catch((x) => toast(say(x.message, x.es), 'bad')))) : '',
+    tip,
     box,
     h('div.dock', signed ? pay : link(t('Sign in to pay', 'Entrar para pagar'), 'enter?next=' + encodeURIComponent(location.hash.slice(1)), { kind: 'primary wide' })),
     h('ul.plain.muted', h('li', t('Opening this page paid nothing. Only the button does.', 'Abrir esta página no pagó nada. Solo el botón paga.')), h('li', t('This is paid at once, like cash. After that, a refund is the shop’s decision.', 'Se paga en el momento, como efectivo. Después, una devolución la decide la tienda.')), h('li', t('If the price is different from what you were told, do not pay. Ask the seller.', 'Si el monto no es el que te dijeron, no pagues. Pregunta a quien vende.')))

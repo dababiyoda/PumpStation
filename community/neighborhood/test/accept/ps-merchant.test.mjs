@@ -326,10 +326,11 @@ test('tips go straight to the named person, never into sales, and cash tips are 
   await crew(w, rosa, s.shop, cass);
   await crew(w, rosa, s.shop, dan);
   await cass.do('shop.tips', { shop: s.shop, on: true });
+  await rosa.do('shop.tips', { shop: s.shop, on: true });
   const { key } = await cass.do('shop.charge', { reason: 'Dinner', amount: 3000, tax: 225, off: { name: 'Neighbor day', amount: 500 }, tips: true }, as);
   const v = await sam.view('shop.charge', { key });
   assert.deepEqual([v.bill.subtotal, v.bill.discounts, v.bill.tax, v.bill.total], [3000, [{ name: 'Neighbor day', es: '', amount: 500 }], 225, 2725]);
-  assert.deepEqual(v.tippable.map((p) => p.name), ['Cass']);
+  assert.deepEqual(v.tippable.map((p) => p.name), ['Cass', 'Rosa']);
   // Dan never said yes to tips, so nobody can route money to him in his name.
   await assert.rejects(sam.view('shop.charge', { key, tip: 400, tipTo: dan.person }), refused('TIP'));
   const { input } = await look(sam, key, { tip: 400, tipTo: cass.person });

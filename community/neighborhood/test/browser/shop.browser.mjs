@@ -85,7 +85,12 @@ test('a cart opens on one phone, a Spanish-speaking buyer orders and pays, and a
   await luis.tap('Agregar al pedido', 'dialog');
   await luis.tap('Ver tu pedido (1)');
   await luis.waitForSelector('text=Apartar $12.71 y pedir');
-  await luis.locator('.shop-tips .chip', { hasText: '$2' }).first().click();
+  // A tip of 20% is still 20% after he adds a second one.
+  await luis.locator('.shop-tips .chip', { hasText: '20%' }).click();
+  await luis.waitForSelector('text=Apartar $15.25 y pedir');
+  await luis.locator('.shop-qty button').last().click();
+  await luis.waitForSelector('text=Apartar $30.50 y pedir');
+  assert.match(await luis.locator('.shop-tips [aria-pressed=true]').textContent(), /20%\$5\.08/);
   const total = await luis.locator('.shop-bill .sum dd').textContent();
   await luis.locator('[name=note]').fill('Sin mostaza');
   await sound(luis, 'cart');
@@ -169,8 +174,7 @@ test('a cart opens on one phone, a Spanish-speaking buyer orders and pays, and a
   await kim.ctx.setOffline(false);
   // Nobody presses anything: both pages find out by themselves.
   await kim.waitForSelector('.shop-paid >> text=$3');
-  await luis.waitForSelector('#main .pay >> text=$3');
-  assert.equal(await saysPaid(luis), true);
+  await luis.waitForSelector('#main .pay >> text=Pagado a');
   const spent = w.engine.db.all("SELECT amount FROM shop_sales WHERE kind='checkout' ORDER BY amount").map((s) => s.amount);
   assert.deepEqual(spent, [300, 752]);
 

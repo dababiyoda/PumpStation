@@ -24,6 +24,9 @@ export const tab = (label, to, on) => h('a.chip.shop-tab', { href: '#' + to, 'ar
 /** A time at the end of a sentence. Spanish writes "p. m.", so the sentence would end in two points. */
 export const endAt = (x) => when(x).replace(/\.$/, '');
 
+// Fetched while there is still a network, because this is the picture that says there is none.
+icon('wifi-off');
+
 /* ---------- pictures ---------- */
 const seen = new Map();
 /** A photo someone added, loaded after the page is readable. Text never waits for it. */
@@ -71,6 +74,8 @@ const row = (label, n, cls = '') => h('div', { class: cls }, h('dt', label), h('
 /** Every amount that makes up a total, in the order a person would add them. */
 export const bill = (b, { tipName, more = [] } = {}) =>
   h('dl.shop-bill', b.discounts?.length || b.tax || b.tip ? row(t('Items', 'Productos'), money(b.subtotal)) : '', (b.discounts ?? []).map((d) => row(local(d), '−' + money(d.amount))), b.tax ? row(common(b.taxLabel), money(b.tax)) : '', b.tip ? row(tipName ? t(`Tip for ${tipName}`, `Propina para ${tipName}`) : t('Tip', 'Propina'), money(b.tip)) : '', ...more.map(([k, v]) => row(k, v)), row(t('Total', 'Total'), money(b.total), 'sum'));
+/** The thing with its size and extras, for sentences where a person decides about it. */
+export const full = (l) => [local(l), ...(l.options ?? []).map((o) => local(o))].join(', ');
 export const lines = (list) =>
   h('ul.shop-lines', list.map((l) => h('li', { class: l.left === 0 ? 'gone' : '' }, h('b.num', `${l.left ?? l.qty} ×`), h('span', local(l), l.options?.length ? h('small', l.options.map((o) => local(o)).join(', ')) : '', l.gone ? h('small', l.left ? t(`${l.gone} not available`, `${l.gone} no disponibles`) : t('Not available. Returned to you.', 'No disponible. Se devolvió.')) : ''), h('span.num', money((l.left ?? l.qty) * l.unit)))));
 
@@ -101,25 +106,49 @@ export const choose = (i, submit, { count = true } = {}) =>
 
 /**
  * A tip is offered once, starts at none, and always names who gets it. `onpick(tip, who)` runs on every change.
+ * Call `.base(cents)` on the result when the purchase changes: a chosen percentage stays that percentage.
  */
-export function tips(people, base, onpick, { tip = 0, who = people[0]?.id } = {}) {
-  if (!people.length) return '';
-  let now = tip;
-  let to = who;
-  const amounts = [0, ...[10, 15, 20].map((p) => Math.round((base * p) / 100))];
-  const other = field('tip-other', t('Another amount', 'Otro monto'), { type: 'money', value: amounts.includes(tip) || !tip ? undefined : tip });
+export function tips(people, onpick) {
+  if (!people.length) return Object.assign(h('div'), { base() {} });
+  let now = 0;
+  let percent = 0;
+  let goods = 0;
+  let to = people[0].id;
+  const other = field('tip-other', t('Another amount', 'Otro monto'), { type: 'money' });
+  const typed = other.querySelector('input');
+  const chips = h('div.shop-tips', { role: 'group', 'aria-label': t('Tip', 'Propina') });
+  const worth = (p) => Math.round((goods * p) / 100);
   const set = (n) => {
     now = n;
-    chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.n) === n)));
+    draw();
     onpick(now, now ? to : undefined);
   };
-  const chips = h('div.shop-tips', { role: 'group', 'aria-label': t('Tip', 'Propina') }, amounts.map((n, i) => h('button.chip', { type: 'button', 'data-n': n, 'aria-pressed': String(n === tip), onclick: () => ((other.querySelector('input').value = ''), set(n)) }, i ? h('span', `${[10, 15, 20][i - 1]}%`, h('small', money(n))) : t('No tip', 'Sin propina'))));
-  other.querySelector('input').addEventListener('change', (e) => {
-    const n = cents(e.target.value);
-    n === null ? (e.target.value = '') : set(n);
+  // Kept in place, so choosing one does not throw the keyboard back to the top of the page.
+  const buttons = [0, 10, 15, 20].map((p) => h('button.chip', { type: 'button', onclick: () => ((typed.value = ''), (percent = p), set(worth(p))) }, p ? h('span', `${p}%`, h('small')) : t('No tip', 'Sin propina')));
+  const draw = () =>
+    buttons.forEach((b, i) => {
+      const p = [0, 10, 15, 20][i];
+      b.disabled = p > 0 && !goods;
+      b.setAttribute('aria-pressed', String(p ? percent === p : !now && !percent));
+      if (p) b.querySelector('small').textContent = goods ? money(worth(p)) : '';
+    });
+  chips.append(...buttons);
+  draw();
+  typed.addEventListener('change', () => {
+    const n = cents(typed.value);
+    if (n === null) typed.value = '';
+    percent = 0;
+    set(n ?? 0);
   });
   const pick = people.length > 1 ? field('tip-to', t('Goes to', 'Es para'), { options: people.map((p) => [p.id, p.name]), value: to, onchange: (e) => ((to = e.target.value), now && onpick(now, to)) }) : '';
-  return h('section.part', h('h2', t('Add a tip?', '¿Dejar propina?')), h('p.muted', people.length > 1 ? t('Optional. All of it goes to the person you choose, not to the shop.', 'Opcional. Todo es para la persona que elijas, no para la tienda.') : t(`Optional. All of it goes to ${people[0].name}, not to the shop.`, `Opcional. Todo es para ${people[0].name}, no para la tienda.`)), chips, h('div.two', other, pick));
+  const node = h('section.part', h('h2', t('Add a tip?', '¿Dejar propina?')), h('p.muted', people.length > 1 ? t('Optional. All of it goes to the person you choose, not to the shop.', 'Opcional. Todo es para la persona que elijas, no para la tienda.') : t(`Optional. All of it goes to ${people[0].name}, not to the shop.`, `Opcional. Todo es para ${people[0].name}, no para la tienda.`)), chips, h('div.two', other, pick));
+  return Object.assign(node, {
+    base(n) {
+      goods = n;
+      draw();
+      if (percent && worth(percent) !== now) set(worth(percent));
+    },
+  });
 }
 
 /* ---------- a link people can scan, tap or type ---------- */

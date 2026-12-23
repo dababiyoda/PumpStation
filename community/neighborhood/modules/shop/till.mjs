@@ -241,7 +241,8 @@ export const views = {
         shop: { id: shop.org, name: SHOP.name(ctx.db, shop.org), spot: shop.spot }, seller: P.card(ctx.db, c.person).name,
         forYou: !c.payer || c.payer === ctx.actor || till, named: c.payer && (till || c.payer === ctx.actor) ? P.card(ctx.db, c.payer).name : null,
         bill: b, regular: member(ctx.db, shop, ctx.actor),
-        tippable: c.ask.tips ? tippable(ctx.db, shop.org) : [],
+        // Whoever is serving comes first, so a tip goes to them unless the buyer chooses someone else.
+        tippable: c.ask.tips ? tippable(ctx.db, shop.org).sort((a, b) => (b.id === c.person) - (a.id === c.person)) : [],
         ...(state === 'paid' && (till || c.paid_by === ctx.actor) && { sale: c.sale, ...ctx.db.get('SELECT amount+tip AS paid,tip FROM shop_sales WHERE id=?', c.sale), paidBy: P.card(ctx.db, c.paid_by).name }),
       };
     },

@@ -1,6 +1,6 @@
 import { act, btn, confirm, empty, facts, field, form, go, h, icon, link, money, page, refresh, section, sheet, state, t, tag, toast, until, view, when } from '../../kit.js';
 import { placeOf } from '../create.js';
-import { KIND, areaField, askWhy, cents, choose, common, day, endAt, lines, local, mins, photoButton, picture, say, share, shareSheet, steps, tab, url } from './bits.js';
+import { KIND, areaField, askWhy, cents, choose, common, day, endAt, full, lines, local, mins, photoButton, picture, say, share, shareSheet, steps, tab, url } from './bits.js';
 import { billPage, hoursText, openTag, receiptPage } from './buy.js';
 import { till } from './till.js';
 
@@ -146,7 +146,7 @@ async function order(d, id) {
     h('div.pay', h('b', money(o.goods)), h('span', icon(o.sale ? 'circle-check' : 'lock'), o.sale ? t(`${money(o.sale ? o.goods : 0)} paid to the shop`, `${money(o.goods)} pagados a la tienda`) : o.ended_at ? t(`${money(o.returned)} returned to ${o.buyerName}`, `${money(o.returned)} devueltos a ${o.buyerName}`) : t('Set aside. Yours when they collect.', 'Apartado. Es tuyo cuando lo recojan.')), h('small', t(`For ${o.buyerName}`, `Para ${o.buyerName}`), o.tip ? t(` · ${money(o.tip)} tip for ${o.tipName}`, ` · ${money(o.tip)} de propina para ${o.tipName}`) : '')),
     o.agreement === 'submitted' ? h('p.note', icon('bell'), t(`You said they have it. They can answer until ${endAt(o.answerBy)}. After that an independent person decides.`, `Dijiste que ya lo tienen. Pueden responder hasta ${endAt(o.answerBy)}. Después decide una persona independiente.`)) : '',
     o.agreement === 'review' ? h('p.note', icon('scale'), h('span', t('An independent person is looking at this order.', 'Una persona independiente está revisando este pedido.')), link(t('Give your side', 'Dar tu versión'), 'deal/' + id)) : '',
-    o.swap ? h('p.note', icon('clock'), h('span', t(`You suggested ${local(o.swap.to)}. Waiting for ${o.buyerName}.`, `Sugeriste ${local(o.swap.to)}. Esperando a ${o.buyerName}.`))) : '',
+    o.swap ? h('p.note', icon('clock'), h('span', t(`You suggested ${full(o.swap.to)}. Waiting for ${o.buyerName}.`, `Sugeriste ${full(o.swap.to)}. Esperando a ${o.buyerName}.`))) : '',
     next(d, o, 'primary wide') && !o.swap ? h('div.dock', next(d, o, 'primary wide'), o.state === 'accepted' && btn(t('Hand over now', 'Entregar ya'), () => hand(d, o))) : '',
     !o.ended_at ? steps([[t('Sent', 'Enviado'), o.placed_at], [t('Accepted', 'Aceptado'), o.accepted_at], [t('Ready', 'Listo'), o.ready_at], [t('Collected', 'Recogido')]], { placed: 0, accepted: 1, ready: 2 }[o.state]) : h('p', tag(...STATE()[o.state])),
     o.note ? h('p.note', icon('pencil'), h('b', o.note)) : '',
