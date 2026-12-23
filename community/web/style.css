@@ -1030,3 +1030,13 @@ code,
   font-family: 'DejaVu Sans', 'Noto Sans Symbols 2', 'Segoe UI Symbol', sans-serif;
   font-variant-emoji: text;
 }
+.share-code {
+  width: 155px;
+  max-width: 95%;
+  margin: auto;
+}
+.meet-code {
+  font-size: 17px;
+  text-align: center;
+  user-select: all;
+}

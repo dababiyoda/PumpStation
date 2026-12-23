@@ -62,3 +62,5 @@ jobs:
         run: npm run community:install
       - name: Test community flows, receipts and contracts
         run: npm run test:community
+      - name: Exercise the mobile and desktop journey in Chrome
+        run: CHROME_BIN="$(command -v google-chrome)" node --test community/browser.test.mjs

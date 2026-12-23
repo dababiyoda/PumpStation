@@ -121,7 +121,9 @@
         "community/web/app.js",
         "community/web/collective.js",
         "community/web/learn.js",
-        "community/web/games.js"
+        "community/web/games.js",
+        "community/lib/handshake.mjs",
+        "community/web/meet.js"
       ],
       "authority_delta": {
         "expands_authority": false,
@@ -161,6 +163,69 @@
         "last_exercised": "2026-12-23"
       },
       "agent_permissions": []
+    },
+
+    {
+      "feature_id": "local-draft-delegation",
+      "name": "Single-use test agent for a sponsor-approved work draft",
+      "status": "ADMITTED",
+      "purpose": "Exercise narrowly delegated authorship without autonomous distribution or spending.",
+      "implementation_refs": [
+        "community/lib/agent.mjs",
+        "community/agent.mjs"
+      ],
+      "authority_delta": {
+        "expands_authority": true,
+        "grants": [
+          "Submit one unfunded synthetic work draft matching the sponsor commitment."
+        ],
+        "principals": [
+          "Local draft signer"
+        ]
+      },
+      "financial_exposure": {
+        "expands_exposure": false,
+        "max_at_risk_usd": 0
+      },
+      "threats_mitigated": [
+        {
+          "threat_id": "T-020",
+          "threat": "Altered instructions or a reused signing permit changes the proposal under a sponsor identity.",
+          "control": "Verify exact terms, ephemeral signer, sponsor, store, use count, expiry and revocation before submitting a private draft.",
+          "evidence_ref": "community/README.md: Verification"
+        }
+      ],
+      "threats_introduced": [
+        {
+          "threat_id": "T-021",
+          "threat": "The local operator controls both synthetic identities.",
+          "residual_risk": "medium",
+          "mitigation": "Use synthetic input only. Browser role approval is still needed to fund. No external services or wallets."
+        }
+      ],
+      "blast_radius": {
+        "bounded": true,
+        "max_loss_usd": 0,
+        "scope": "One unfunded draft per grant in the local simulation, with a face value up to $100.",
+        "containment": "No live credentials. No authority to publish or spend."
+      },
+      "recovery": {
+        "procedure_ref": "community/README.md#recovery",
+        "tested": true,
+        "test_ref": "community/test/agent.test.mjs",
+        "last_exercised": "2026-12-23"
+      },
+      "agent_permissions": [
+        {
+          "role": "draft-agent",
+          "actions": [
+            "agent.submit"
+          ],
+          "spending_ceiling_usd": 0,
+          "expires": "2027-06-23T00:00:00Z",
+          "can_approve_own_proposals": false
+        }
+      ]
     },
 
     {

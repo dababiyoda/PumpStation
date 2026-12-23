@@ -10,5 +10,8 @@
     "chess.js": "1.4.0",
     "lucide": "0.562.0",
     "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "playwright-core": "1.62.1"
   }
 }

@@ -24,6 +24,14 @@ Do not expose this listener through a tunnel, reverse proxy or public port.
 4. Open the paid receipt. The browser verifies the server signature. Export the JSON or run the local Ethereum exercise. Each replay creates a fresh in-memory VM. The token has no market or use outside that VM.
 5. For a separate case, submit a second gig and request review. Switch to Sam, review evidence and record a reasoned decision. Only submitted proof can lead to a payment. An adjudicated payment never counts as a clean direct approval.
 
+### Optional meeting check-in
+
+For a claimed local job, the poster can issue a QR code under **Optional meeting check-in**. The assigned worker can scan with a keyboard scanner or paste the code into their own view. It is bound to the claim, lasts up to five minutes and can be replaced or revoked by the poster. Confirmation never releases funds or blocks work evidence, payment or dispute handling. A shared code cannot establish physical presence.
+
+### A delegated draft
+
+From the repository root, `node community/agent.mjs --grant maya` exercises an isolated grant, and adding `--revoke` withdraws it before use. Add `--local` to stage the fixed $45 market job in an **existing local simulator**. Refresh My gigs as Maya and review it before funding. The CLI requires both existing store files. The operator models both roles in one process. The signer can only submit the exact authorized draft, once, within five minutes, to this issuer. No external AI, network connection or real spending power is involved. As a conservative experiment boundary, grants stop at 00:00 UTC on June 23, 2027. Any extension requires updating the policy record and the implementation together.
+
 ### Try other roles
 
 | Route | Exercise | Boundary |
@@ -47,7 +55,9 @@ npm run test:gate
 npm run community:report --silent
 ```
 
-The last command prints a synthetic weekly summary after the first launch. It sends nothing. The separate existing wallet server and its tests still follow the root instructions.
+For an additional end-to-end check, run `node --test community/browser.test.mjs` with Chrome installed or `CHROME_BIN` set to your Chromium executable. It starts an isolated in-memory server.
+
+The report command prints a synthetic weekly summary after the first launch. It sends nothing. The separate existing wallet server and its tests still follow the root instructions.
 
 | Evidence | Executable check |
 | --- | --- |
@@ -55,6 +65,8 @@ The last command prints a synthetic weekly summary after the first launch. It se
 | SQLite concurrent writers, duplicate retries, altered state, missing issuer key, restart, receipt checks | `test/store.test.mjs` |
 | Frozen terms, late work, human funding, disputes, cancellation, self-dealing, group vote, event holds, refunds and checkout | `test/exchange.test.mjs` and `test/coops.test.mjs` |
 | Consent withdrawal, expiry, data minimization, lane matching, savings arithmetic and clean completion counts | `test/learn.test.mjs` and `test/report.test.mjs` |
+| Expiring optional meeting code, replacement, replay denial, receipt privacy | `test/handshake.test.mjs` |
+| Exact proposal, issuer pin, single use, revocation, cutoff and human funding | `test/agent.test.mjs` |
 | Sponsor-funded chess, timeouts, draws and one final payout | `test/games.test.mjs` |
 | OpenZeppelin ERC-721, nontransferable lock, one-use consumption, escrow, group snapshot and app parity examples | `chain/lab.test.mjs` |
 
@@ -67,6 +79,7 @@ node community/chain/lab.mjs PIN_HEX purchase.json checkin.json
 
 ## Recovery
 
+- Revoke an interrupted, still-active grant with `node community/agent.mjs --revoke maya --local`, substituting the original sponsor. If a draft already exists, its signer is spent. Cancel that draft from My gigs. Stop showing a pending meeting code and revoke it. Expired or superseded codes cannot be used.
 - An interrupted write commits completely or rolls back. Reload to reconcile before repeating an uncertain action. The client retries a network failure once with the same signed intent and idempotency key. Reusing the key for a different command fails.
 - For a stuck agreement, use the expiry action or independent review. Group proposals can be closed after 24 hours. Admission opens one hour before the event and ends four hours after its start. Unused holds then become refundable by the holder. There is no automatic background settlement.
 - Stop the process to revoke all in-memory grants. Preserve `community/data/` privately as a unit, including any SQLite sidecars and the issuer key. Never commit it. After shutdown, move the whole directory to a private backup if you want a fresh demo. Restarting without that directory creates a different issuer and new fixtures.

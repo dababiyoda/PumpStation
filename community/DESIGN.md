@@ -36,7 +36,7 @@ The narrow test is whether two simulated participants can close a job once, with
 | Poster | Fund or cancel open work and approve submitted work | Claim their own gig or settle a dispute |
 | Worker | Claim, submit, request review and export own evidence | Release their own payout |
 | Sam | Review disputes and record reasons | Participate in economic activities |
-| Agent label | Describe an attributed draft bounded to $100, one pending per sponsor | Authenticate, approve, fund, trade or expand a grant |
+| Draft signer | Sign a single committed proposal bounded to $100, one pending draft per sponsor | Publish, approve, fund, trade or expand a grant |
 | Group member | Contribute, propose and vote if eligible | Change a pending electorate or vote for own payout |
 | Host | Confirm an active presentation or cancel before admission and start | Reuse a ticket or present for a guest |
 | Local issuer | Seal synthetic receipts | Provide public consensus, real-world authority or production settlement |

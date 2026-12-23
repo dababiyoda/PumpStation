@@ -69,6 +69,7 @@ gate working:
 ```
 ADMIT   wallet-connect          [ADMITTED]
 ADMIT   community-simulation    [ADMITTED]
+ADMIT   local-draft-delegation  [ADMITTED]
 ADMIT   local-contract-replay   [ADMITTED]
 ADMIT   shared-challenge-store  [PROPOSED]
 REJECT  treasury-multisig       [PROPOSED]

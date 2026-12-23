@@ -1,3 +1,4 @@
+import { handshake, meetings } from './handshake.mjs';
 import { Chess } from 'chess.js';
 import { exchange, seedExchange, exchangeHeld } from './exchange.mjs';
 import { coops, seedCoops, coopsHeld } from './coops.mjs';
@@ -129,6 +130,7 @@ export function apply(s, actor, c, now) {
   let result;
   if (lane === 'gig') result = exchange(s, actor, c, now);
   else if (['group', 'event', 'pos'].includes(lane)) result = coops(s, actor, c, now);
+  else if (lane === 'meet') result = handshake(s, actor, c, now);
   else if (lane === 'play') result = game(s, actor, c, now);
   else if (['save.deposit', 'save.withdraw'].includes(c.type)) {
     keys(c, ['amount']);
@@ -159,6 +161,7 @@ export function project(s, actor) {
             'owner',
             'status',
             'created',
+            'fundedAt',
             'miles',
             'minutes',
             'area',
@@ -188,6 +191,7 @@ export function project(s, actor) {
   return {
     actor,
     me: s.users[actor],
+    meetings: meetings(s, actor, Date.now()),
     gigs,
     saved: s.saved[actor] || [],
     groups,

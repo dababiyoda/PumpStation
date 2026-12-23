@@ -16,6 +16,7 @@ const assets = new Map([
     'collective.js',
     'collective.css',
     'games.js',
+    'meet.js',
   ].map((f) => ['/' + f, 'web/' + f]),
   ['/icons.js', 'node_modules/lucide/dist/umd/lucide.min.js'],
   ['/chess.js', 'node_modules/chess.js/dist/esm/chess.js'],

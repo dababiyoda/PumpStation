@@ -1,3 +1,4 @@
+import { meetingPanel, bindMeeting } from './meet.js';
 import { learn, bindLearn, onPaid } from './learn.js';
 import { collective, bindCollective } from './collective.js';
 import { games, bindGames } from './games.js';
@@ -410,6 +411,7 @@ function showGig(id) {
     ${open || draft ? `<small>${t('Offer ends', 'Vence')} ${date(g.expires)} · ${t('Finish within', 'Termina en')} ${g.minutes + 60} min · ${t('Review within 24h', 'Revisión en 24 h')}</small>` : ''}
     ${g.deadline ? `<small>${t('Due by', 'Plazo')} ${date(g.deadline)}</small>` : ''}
     </div>
+    ${meetingPanel(g, ctx())}
     ${g.proof ? `<p><b>${t('Work note', 'Evidencia')}</b> · ${esc(g.proof)}</p>` : ''}
     ${g.reason ? `<p><b>${t('Case', 'Caso')}</b> · ${esc(g.reason)}</p>` : ''}
     ${g.resolution ? `<p><b>${t('Decision', 'Decisión')}</b> · ${esc(g.resolution)}</p>` : ''}
@@ -427,6 +429,7 @@ function showGig(id) {
     ${(open && !expired) || ((owner || worker) && (claimed || submitted)) ? form('comment', t('Add public comment', 'Comentar en público'), t('Leave out personal details', 'Evita datos personales')) : ''}
     <details><summary>${t('Agreement fingerprint', 'Huella del acuerdo')}</summary><code>${g.terms}</code></details>
   </section>`);
+  bindMeeting(sheet, id, act);
   sheet.querySelectorAll('[data-do]').forEach(
     (el) =>
       (el.onclick = async () => {
@@ -435,7 +438,7 @@ function showGig(id) {
         if (ok && op === 'approve') toast(t('Payment recorded', 'Pago registrado'));
       })
   );
-  sheet.querySelectorAll('form').forEach(
+  sheet.querySelectorAll('form[data-form]').forEach(
     (f) =>
       (f.onsubmit = async (e) => {
         e.preventDefault();
