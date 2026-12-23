@@ -63,6 +63,24 @@ test('a part is shown as working only when everything behind it is proven', () =
   assert.equal(state(part, [row('AB'), row('Bee')]), 'building', 'a similar name proves nothing');
   assert.equal(state({ closed: true }, [row('A')]), 'closed');
 });
+test('no part of the picture covers another, however many there are', () => {
+  const kept = SYSTEM.engines.slice();
+  try {
+    for (let n = 1; n <= 10; n++) {
+      SYSTEM.engines.splice(0, SYSTEM.engines.length, ...Array.from({ length: n }, (_, i) => kept[i % kept.length]));
+      const svg = draw([]);
+      const chips = [...svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="13"/g)].map((m) => m.slice(1).map(Number)).map(([x, y, w, h]) => [x, y, x + w, y + h]);
+      const columns = [...svg.matchAll(/<path d="M(\d+) ([\d.]+)V([\d.]+)a14 /g)].map((m) => m.slice(1).map(Number)).map(([x, bottom, top]) => [x, top - 14, x + 228, bottom]);
+      assert.equal(chips.length, SYSTEM.experience.length + n + SYSTEM.adapters.length);
+      assert.equal(columns.length, 4);
+      const all = [...chips, ...columns];
+      all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], `${n} engines: ${a} covers ${b}`)));
+    }
+  } finally {
+    SYSTEM.engines.splice(0, SYSTEM.engines.length, ...kept);
+  }
+});
+
 test('the picture in the documents is the one the code draws today', () => {
   assert.equal(readFileSync(join(HERE, 'docs/system.svg'), 'utf8'), draw(readRows()), 'run npm run neighborhood:map');
 });

@@ -189,19 +189,21 @@ export function draw(rows, words = {}) {
   text(40, (y += 42), say.sub, { size: 27, fill: C.sub });
 
   y += 34;
-  box(40, y, W - 80, 368, { fill: C.pale, stroke: C.line, r: 26 });
+  const shelf = 146 + Math.ceil(SYSTEM.experience.length / 4) * 74;
+  box(40, y, W - 80, shelf, { fill: C.pale, stroke: C.line, r: 26 });
   text(60, y + 50, say.experience, { size: 33, weight: 680 });
   const steps = ['Learn', 'Earn', 'Save', 'Build', 'Own', 'Multiply'];
   steps.forEach((s, i) => text(60 + i * 165, y + 98, s + (i < 5 ? '  →' : ''), { size: 27, weight: 600, fill: C.green }));
   SYSTEM.experience.forEach((p, i) => chip(col(i % 4), y + 128 + Math.floor(i / 4) * 74, 228, 62, p, 27));
 
-  y += 380;
-  box(30, y, W - 60, 690, { fill: C.mint, r: 26 });
+  y += shelf + 12;
+  const top = y + 96 + Math.ceil(SYSTEM.engines.length / 2) * 70;
+  const tall = 26 + Math.max(...SYSTEM.foundation.map((f) => SYSTEM.protections.filter((p) => p.on === f.name).length)) * 76;
+  box(30, y, W - 60, top + tall + 54 - y, { fill: C.mint, r: 26 });
   text(60, y + 50, say.engines, { size: 33, weight: 680 });
-  SYSTEM.engines.forEach((p, i) => chip(60 + (i % 2) * 488, y + 76 + Math.floor(i / 2) * 70, 472, 58, p));
-  const top = y + 306;
+  SYSTEM.engines.forEach((p, i, all) => chip(60 + (i % 2) * 488, y + 76 + Math.floor(i / 2) * 70, i % 2 === 0 && i === all.length - 1 ? 960 : 472, 58, p));
   SYSTEM.foundation.forEach((f, i) => {
-    out.push(`<path d="M${col(i)} ${top + 330}V${top + 14}a14 14 0 0 1 14 -14h200a14 14 0 0 1 14 14V${top + 330}z" fill="#fff"/>`);
+    out.push(`<path d="M${col(i)} ${top + tall}V${top + 14}a14 14 0 0 1 14 -14h200a14 14 0 0 1 14 14V${top + tall}z" fill="#fff"/>`);
     SYSTEM.protections.map((p, n) => ({ ...p, n: n + 1 })).filter((p) => p.on === f.name).forEach((p, k) => {
       const mid = top + 46 + k * 76;
       dot(col(i) + 30, mid, state(p, rows), p.n);
@@ -210,7 +212,7 @@ export function draw(rows, words = {}) {
     });
   });
 
-  y += 636;
+  y = top + tall;
   box(20, y, W - 40, 318, { fill: C.deep, r: 0 });
   const mid = (i) => col(i) + 114;
   const web = [[0, 1, 26], [1, 2, 26], [2, 3, 26], [0, 2, 58], [1, 3, 58], [0, 3, 96]];
@@ -226,7 +228,7 @@ export function draw(rows, words = {}) {
   y += 330;
   text(40, y + 34, say.adapters, { size: 27, weight: 650 });
   SYSTEM.adapters.forEach((p, i) => chip(40 + (i % 2) * 506, y + 52 + Math.floor(i / 2) * 68, p.closed ? W - 80 : 494, 56, p));
-  y += 284;
+  y += 80 + Math.ceil(SYSTEM.adapters.length / 2) * 68;
   const counts = parts().reduce((m, p) => ((m[state(p, rows)] = (m[state(p, rows)] ?? 0) + 1), m), {});
   let at = 52;
   for (const k of ['works', 'partly', 'building', 'closed']) {
