@@ -4,7 +4,8 @@ export { apportion, canon, explain, meters } from '/shared.mjs';
 /* ---------- language ---------- */
 export const state = { me: null, lang: 'en', params: {}, dirty: false, as: null };
 state.lang = store('lang') ?? (navigator.language?.startsWith('es') ? 'es' : 'en');
-export const t = (en, es) => (state.lang === 'es' ? es : en);
+/** Spanish hours end in "p. m.", so a sentence that ends with one would show two full stops. */
+export const t = (en, es) => (state.lang === 'es' ? es?.replace?.(/\b([ap]\. m\.)\./g, '$1') ?? es : en);
 export function store(k, v) {
   try {
     if (v === undefined) return JSON.parse(localStorage.getItem('ps.' + k));
@@ -168,18 +169,28 @@ const dlg = () => document.getElementById('sheet');
 export function sheet(title, body, { wide } = {}) {
   const d = dlg();
   if (d.open) d.close();
+  d.finish?.();
   const back = document.activeElement;
   return new Promise((ok) => {
     let result;
-    const close = (v) => ((result = v), d.open && d.close());
-    d.className = wide ? 'wide' : '';
-    d.replaceChildren(h('header', h('h2#sheet-title', title), h('button.x', { type: 'button', onclick: () => close(), 'aria-label': t('Close', 'Cerrar') }, icon('x'))), add(h('div.sheet'), typeof body === 'function' ? body(close) : body));
-    d.onclose = () => {
+    const finish = () => {
+      d.finish = null;
       state.dirty = false;
       d.replaceChildren();
       back?.isConnected && back.focus();
       ok(result);
     };
+    const close = (v) => {
+      if (d.finish !== finish) return;
+      result = v;
+      if (d.open) d.close();
+      finish();
+    };
+    d.finish = finish;
+    d.className = wide ? 'wide' : '';
+    d.replaceChildren(h('header', h('h2#sheet-title', title), h('button.x', { type: 'button', onclick: () => close(), 'aria-label': t('Close', 'Cerrar') }, icon('x'))), add(h('div.sheet'), typeof body === 'function' ? body(close) : body));
+    // The browser reports a close a moment later. By then the next sheet may be open, and it must not be emptied.
+    d.onclose = () => d.open || d.finish?.();
     // A handler that returns false cancels the click, and with it every form in the sheet.
     d.onclick = (e) => {
       if (e.target === d) close();

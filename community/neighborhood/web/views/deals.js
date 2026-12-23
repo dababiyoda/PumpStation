@@ -1,5 +1,5 @@
 import { act, btn, canon, confirm, empty, field, form, go, h, icon, link, money, page, photo, refresh, section, sha256, sheet, state, t, tag, toast, until, view, when, who, words } from '../kit.js';
-import { self, termLines } from './near.js';
+import { lowData, self, termLines } from './near.js';
 
 export const STATE = () => ({ proposed: [t('Waiting for a yes', 'Falta un sí'), 'warm'], active: [t('Under way', 'En curso'), 'good'], submitted: [t('Proof sent', 'Prueba enviada'), 'warm'], missed: [t('Marked not done', 'Marcado sin hacer'), 'bad'], review: [t('Independent review', 'Revisión independiente'), 'warm'], decided: [t('Decided', 'Decidido'), 'warm'], paid: [t('Paid', 'Pagado'), 'good'], cancelled: [t('Cancelled', 'Cancelado'), ''], declined: [t('Declined', 'Rechazado'), ''], lapsed: [t('Money returned', 'Dinero devuelto'), ''], refunded: [t('Returned', 'Devuelto'), ''] });
 export const stateTag = (a) => {
@@ -43,7 +43,8 @@ export async function proofSheet(a, { statement } = {}) {
 }
 const evidenceItem = (e) => {
   const img = h('div');
-  if (e.blob) view('photo', { blob: e.blob }).then((p) => img.append(h('img.shot', { src: `data:${p.mime};base64,${p.data}`, alt: t('Photo evidence', 'Foto de prueba') })), () => {});
+  const load = () => view('photo', { blob: e.blob }).then((p) => img.replaceChildren(h('img.shot', { src: `data:${p.mime};base64,${p.data}`, alt: t('Photo evidence', 'Foto de prueba') })), () => {});
+  if (e.blob) lowData() ? img.append(btn(t('Show the photo', 'Ver la foto'), load, { ic: 'image', kind: 'small' })) : load();
   return h('li', h('small', `${e.byName} · ${when(e.at)}`, e.late ? ' · ' + t('late', 'tarde') : ''), h('p', { class: e.kind }, e.kind === 'fix' ? t('Asked for a fix: ', 'Pidió un arreglo: ') : '', e.text), img);
 };
 /** Accept only the terms this phone hashed itself. If the server's digest differs, nothing is signed. */

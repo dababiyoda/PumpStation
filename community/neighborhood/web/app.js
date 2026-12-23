@@ -35,6 +35,22 @@ function nav(at) {
     acting ? h('button.acting', { type: 'button', onclick: () => go('you') }, icon('store'), h('span', t('Acting for', 'Actuando por'), h('b', acting.name))) : ''
   );
 }
+/** A live update leaves the reader where they were: the same control, with the same half-typed word. */
+function held(main) {
+  const was = document.activeElement;
+  if (was === main || !main.contains(was)) return null;
+  const key = (el) => el.getAttribute('href') ?? el.getAttribute('aria-label') ?? el.getAttribute('name') ?? el.textContent;
+  const alike = () => [...main.querySelectorAll(was.localName)].filter((el) => key(el) === key(was));
+  const nth = alike().indexOf(was);
+  const typed = /^(input|textarea)$/.test(was.localName) && !['checkbox', 'radio'].includes(was.type);
+  return () => {
+    const now = alike()[nth];
+    if (!now) return;
+    if (typed) now.value = was.value;
+    now.focus({ preventScroll: true });
+    if (typed && was.selectionStart !== null) now.setSelectionRange(was.selectionStart, was.selectionEnd);
+  };
+}
 let turn = 0;
 async function render({ keep = false } = {}) {
   const mine = ++turn;
@@ -55,7 +71,12 @@ async function render({ keep = false } = {}) {
     if (!e.code) console.error(e);
   }
   if (mine !== turn) return;
-  main.replaceChildren(node);
+  // A page may hand back the node already on screen after updating it in place, so typing and focus survive.
+  if (node !== main.firstChild) {
+    const back = keep ? held(main) : null;
+    main.replaceChildren(node);
+    back?.();
+  }
   main.removeAttribute('aria-busy');
   document.title = (main.querySelector('h1')?.textContent ?? '') + ' · PumpStation';
   if (keep) scrollTo(0, y);

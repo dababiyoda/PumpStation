@@ -61,7 +61,7 @@ function enter({ next } = {}) {
     ]);
   return page(
     t('Come in', 'Entra'),
-    h('div.enter', h('section.panel', h('h2', t('New here', 'Soy nuevo')), h('p.muted', t('No bank, no résumé and no crypto needed.', 'No necesitas banco, currículum ni cripto.')), joinForm), h('section.panel', h('h2', t('I have an account', 'Ya tengo cuenta')), passkeys() ? btn(t('Use my passkey', 'Usar mi llave de acceso'), useKey, { ic: 'fingerprint-pattern', kind: 'primary wide' }) : null, loginForm, btn(t('I lost my phone', 'Perdí mi teléfono'), recover, { kind: 'text' }))),
+    h('div.enter', h('section.panel', h('h2', t('New here', 'Soy nuevo')), h('p.muted', t('You can start with no bank account, no résumé and no crypto.', 'Puedes empezar sin cuenta de banco, sin hoja de vida y sin cripto.')), joinForm), h('section.panel', h('h2', t('I have an account', 'Ya tengo cuenta')), passkeys() ? btn(t('Use my passkey', 'Usar mi llave de acceso'), useKey, { ic: 'fingerprint-pattern', kind: 'primary wide' }) : null, loginForm, btn(t('I lost my phone', 'Perdí mi teléfono'), recover, { kind: 'text' }))),
     h('p.foot', langButton(), link(t('Look around first', 'Mirar primero'), 'near'))
   );
 }

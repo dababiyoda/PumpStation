@@ -67,6 +67,187 @@
     "file": "community/neighborhood/test/second-proof.test.mjs",
     "name": "everything survives a restart, and the log proves nothing was rewritten"
    }
+  },
+  {
+   "id": "SOCIAL.profile",
+   "requirement": "A page for any person, business, crew or disclosed agent that shows finished deals as counted facts, the same to everyone, with no score",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/social.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/social.test.mjs",
+    "name": "a profile counts finished deals, says how each was confirmed, and reads the same to everyone"
+   }
+  },
+  {
+   "id": "SOCIAL.recommend",
+   "requirement": "Only someone who finished a deal can recommend, once per deal, and the other side can reply",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/social.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/social.test.mjs",
+    "name": "only someone who finished a deal can recommend, once per deal, and the other side can reply"
+   }
+  },
+  {
+   "id": "SOCIAL.chat",
+   "requirement": "Private conversations where a stranger gets one short first message, and a message never changes a deal",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/social.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/social.test.mjs",
+    "name": "someone new gets one short message with no link, a few a day, until the other person answers"
+   }
+  },
+  {
+   "id": "SOCIAL.block",
+   "requirement": "A block stops contact both ways without announcing it, and never traps a deal under way",
+   "section": "2, 3",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/safety.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/social.test.mjs",
+    "name": "a block stops contact, claims and invitations both ways without saying so, and never traps a deal under way"
+   }
+  },
+  {
+   "id": "SOCIAL.open",
+   "requirement": "Questions stay public, invitations arrive as cards, and a shared post opens with no account",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/social.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/social.test.mjs",
+    "name": "questions stay public, invitations arrive as cards, and a shared post opens with no account"
+   }
+  },
+  {
+   "id": "SOCIAL.journey",
+   "requirement": "Three people meet through a post and finish, thank and hire again, on separate phones and a desktop",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/web/views/social.js",
+   "test": {
+    "file": "community/neighborhood/test/browser/social.browser.mjs",
+    "name": "three people meet through a post: alert, question, message, deal, thanks, again, and a block"
+   }
+  },
+  {
+   "id": "SOCIAL.map",
+   "requirement": "The map and the list hold the same posts, work by keyboard alone, and stay light on data",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/web/views/near.js",
+   "test": {
+    "file": "community/neighborhood/test/browser/social.browser.mjs",
+    "name": "the map and the list hold the same posts, by keyboard alone, and low data stays quiet"
+   },
+   "note": "Automated accessibility checks and Chromium only. Not tried by people who use screen readers, or on a real phone."
+  },
+  {
+   "id": "SOCIAL.fairness",
+   "requirement": "A repeatable comparison of ways to choose among people who want the same work",
+   "section": "2",
+   "status": "simulated",
+   "artifact": "community/neighborhood/bench/fairness.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/social.test.mjs",
+    "name": "the fairness study repeats from its seed, and says what the documentation says"
+   },
+   "note": "The behavior in it is assumed, not observed. The posting form still starts on first to answer."
+  },
+  {
+   "id": "SAFETY.reports",
+   "requirement": "Many reports remove nobody by themselves; a person decides with a reason and a different person hears the appeal",
+   "section": "3",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/safety.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/social.test.mjs",
+    "name": "forty coordinated reports remove nobody; a person decides, gives a reason, and another person hears the appeal"
+   },
+   "note": "Reviewers are test accounts. Nobody is on duty."
+  },
+  {
+   "id": "SAFETY.limits",
+   "requirement": "A limited account keeps its deals and money, and an appeal nobody answers ends in its favor",
+   "section": "3",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/safety.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/social.test.mjs",
+    "name": "a limited account keeps its deals and money, and an appeal nobody answers ends in its favor"
+   }
+  },
+  {
+   "id": "SAFETY.warnings",
+   "requirement": "Posts that ask for payment first, payment outside or unfair exclusion carry a warning with the reason",
+   "section": "3",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/safety.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/social.test.mjs",
+    "name": "warnings name real patterns in both languages, stay silent on ordinary words, and never stop anyone"
+   },
+   "note": "English and Spanish word patterns. They miss new wording and can be wrong."
+  },
+  {
+   "id": "PS-LOCAL-ALARM.told",
+   "requirement": "A funded local job records one decision, with a plain reason, for every person who asked to hear",
+   "section": "8",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/alarm.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-local-alarm.test.mjs",
+    "name": "PS-LOCAL-ALARM: a funded $75 job records one decision, with a reason, for every person who asked"
+   },
+   "note": "Alerts appear inside the app only. There is no push, text or email."
+  },
+  {
+   "id": "PS-LOCAL-ALARM.filled",
+   "requirement": "Two people claim the last place at once, one gets it, and every open page and unread alert says it filled",
+   "section": "8",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/alarm.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-local-alarm.test.mjs",
+    "name": "PS-LOCAL-ALARM: two people claim the last spot at once; every open page and unread alert says it filled"
+   }
+  },
+  {
+   "id": "PS-LOCAL-ALARM.crash",
+   "requirement": "A crash between or after batches still tells each person exactly once",
+   "section": "8",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/alarm.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-local-alarm.test.mjs",
+    "name": "PS-LOCAL-ALARM: a crash between batches, and one after a batch landed, still tell each person exactly once"
+   }
+  },
+  {
+   "id": "PS-LOCAL-ALARM.reach",
+   "requirement": "The person widens from walking distance to city, region, everywhere and remote",
+   "section": "8",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/alarm.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-local-alarm.test.mjs",
+    "name": "PS-LOCAL-ALARM: the person widens from walking distance to the city, the region, everywhere and remote"
+   }
+  },
+  {
+   "id": "PS-LOCAL-ALARM.scam",
+   "requirement": "A job that asks the worker to pay first is not announced until that is gone",
+   "section": "8",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/alarm.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-local-alarm.test.mjs",
+    "name": "PS-LOCAL-ALARM: a job that asks the worker to pay first is not announced until that is gone"
+   }
   }
  ]
 }

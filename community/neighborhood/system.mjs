@@ -15,7 +15,7 @@ export const SYSTEM = {
   experience: [
     { name: 'Work', modules: ['work', 'careers'], needs: ['BASE.multi-user', 'BASE.browsers', 'CAREERS'] },
     { name: 'Deals', modules: ['handshake'], needs: ['PS-HANDSHAKE'] },
-    { name: 'People', modules: ['social'], needs: ['SOCIAL'] },
+    { name: 'People', modules: ['social'], needs: ['SOCIAL', 'SAFETY'] },
     { name: 'Shops', modules: ['shop', 'rent'], needs: ['PS-MERCHANT'] },
     { name: 'Payments', modules: ['pay'], needs: ['PAY'] },
     { name: 'Groups', modules: ['groups', 'buying'], needs: ['PS-DAO', 'BUYING'] },

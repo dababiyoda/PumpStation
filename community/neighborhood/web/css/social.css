@@ -1,0 +1,69 @@
+/* near you: search beside the map switch, the end of the list, and the drawn map */
+.near-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.near-view { display: inline-flex; gap: 7px; align-items: center; min-height: 48px; padding: 0 16px; border-radius: 24px; background: var(--raise); font-weight: 620; }
+.near-view .icon { color: var(--green); }
+.near-more { padding-top: 4px; }
+.near-low { display: grid; gap: 4px; justify-items: start; padding-top: 14px; border-top: 1px solid var(--line); }
+.near-map { display: grid; gap: 14px; }
+.near-map > svg { width: 100%; height: auto; border-radius: var(--r); background: var(--raise); touch-action: manipulation; }
+.near-map .grid { stroke: var(--line); fill: none; }
+.near-map .edge { fill: var(--mint); fill-opacity: 0.55; stroke: var(--green); stroke-dasharray: 5 6; stroke-width: 1.5; }
+.near-map .name { fill: var(--sub); font-size: 23px; font-weight: 600; }
+.near-mark { cursor: pointer; }
+.near-mark circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.near-mark .touch { fill: transparent; stroke: none; }
+.near-mark text { fill: var(--on-green); font-size: 24px; font-weight: 700; }
+.near-mark[aria-pressed='true'] circle:not(.touch) { fill: var(--ink); stroke: var(--sun); stroke-width: 5; }
+.near-mark[aria-pressed='true'] text { fill: var(--bg); }
+.near-mark:focus { outline: none; }
+.near-mark:focus-visible .touch { stroke: light-dark(#1d7fd1, #7cc0ff); stroke-width: 4; }
+.near-zoom { justify-content: space-between; }
+
+/* conversations */
+.social-page { display: flex; flex-direction: column; gap: 14px; min-height: calc(100dvh - 122px); }
+.social-top { display: grid; gap: 12px; }
+.social-head { display: flex; gap: 8px; align-items: center; }
+.social-head > a { flex: 1; display: flex; gap: 12px; align-items: center; min-height: 48px; }
+.social-head > a > span:last-child { display: grid; }
+.social-head h1 { font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
+.social-deals { display: flex; flex-wrap: wrap; gap: 8px; }
+.social-lines { flex: 1; display: grid; gap: 14px; align-content: end; }
+.social-lines > li { display: grid; gap: 4px; justify-items: start; max-width: 86%; }
+.social-lines > .mine { justify-self: end; justify-items: end; }
+.social-line { padding: 11px 15px; border-radius: 18px 18px 18px 5px; background: var(--raise); display: grid; gap: 3px; }
+.mine > .social-line { border-radius: 18px 18px 5px; background: var(--mint); }
+.social-card { display: grid; gap: 10px; justify-items: start; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.social-about { display: flex; gap: 6px; align-items: center; min-height: 32px; font-size: 13.5px; font-weight: 620; color: var(--green); }
+.social-about .icon { width: 15px; height: 15px; }
+.social-meta { display: flex; align-items: center; }
+.social-flag { display: grid; place-items: center; width: 44px; height: 44px; margin: -10px 0; color: var(--sub); }
+.social-act .social-flag { margin: 0 0 0 -14px; }
+.social-act .btn + .social-flag { margin: 0; }
+.social-flag .icon { width: 15px; height: 15px; }
+.social-warn { background: var(--warm); color: var(--warm-ink); }
+.social-say { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 5; display: grid; gap: 8px; padding: 10px 0 12px; background: var(--bg); }
+.social-say > div { display: flex; gap: 8px; align-items: end; }
+.social-say .x { flex: none; margin: 0 -4px 4px -10px; color: var(--green); }
+.social-say .btn { flex: none; }
+.social-say textarea { flex: 1; min-width: 0; max-height: 34dvh; min-height: 52px; field-sizing: content; }
+.social-say select { min-height: 44px; padding-block: 8px; font-size: 14.5px; }
+@media (min-width: 900px) { .social-say { bottom: 0; } }
+.social-voice { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.social-chat .social-when { flex: none; justify-items: end; gap: 3px; }
+.social-chat small { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* people, posts, alerts */
+.social-who { flex: 1; }
+.social-link { font-weight: 640; text-decoration: underline; text-underline-offset: 3px; }
+.social-reply { margin-top: 8px; padding-left: 12px; border-left: 3px solid var(--mint); }
+.social-saved { position: relative; }
+.social-saved > .tag { margin: -6px 0 12px 60px; }
+.social-alert { flex-wrap: wrap; gap: 4px 10px; }
+.social-alert > span { flex: 1 1 160px !important; }
+.social-quiet { border-block: 1px solid var(--line); padding: 4px 0; }
+.social-quiet form { padding-bottom: 14px; }
+.social-subject { outline: 2px solid var(--warm-ink); }
+.social-lang { display: inline-flex; gap: 5px; align-items: center; }
+.social-lang .icon { width: 14px; height: 14px; }
+.social-act { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 10px; }
+.social-wrap { flex-wrap: wrap; overflow: visible; }
