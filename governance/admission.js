@@ -24,6 +24,12 @@
  * control with a supply-chain attack surface.
  */
 
+/** Must equal the contract's status enum; a test holds the two together. */
+const STATUSES = ['PROPOSED', 'ADMITTED', 'DEPLOYED', 'REJECTED', 'WITHDRAWN'];
+
+/** The only states in which a failing feature is not claimed to be usable. */
+const NOT_LIVE = new Set(['PROPOSED', 'REJECTED', 'WITHDRAWN']);
+
 /** Roles that can move value. Self-approval is refused hardest here. */
 const TREASURY_ACTION = /^(treasury|transfer|withdraw|swap|mint|burn|approve|spend)/i;
 
@@ -51,6 +57,10 @@ function ruleWellFormed(feature) {
     if (feature[field] === undefined || feature[field] === null) {
       out.push(reject('R0-well-formed', `missing required field '${field}'`));
     }
+  }
+  if (feature.status !== undefined && !STATUSES.includes(feature.status)) {
+    out.push(reject('R0-well-formed',
+      `status '${feature.status}' is not one of ${STATUSES.join(', ')}`));
   }
   for (const field of ['threats_mitigated', 'threats_introduced', 'agent_permissions']) {
     if (feature[field] !== undefined && !Array.isArray(feature[field])) {
@@ -348,12 +358,13 @@ function admit(feature) {
  * `blocking` counts only features that claim to be admitted or running. A
  * PROPOSED feature that fails is working as intended: the gate is telling the
  * author what to build before it may ship. A DEPLOYED feature that fails is an
- * incident.
+ * incident. An unknown or missing status counts as live: a misspelt 'deployed'
+ * must not be the way past the gate.
  */
 function admitMatrix(matrix) {
   const results = (matrix.features || []).map(admit);
   const blocking = results.filter(
-    (r) => !r.admitted && (r.status === 'ADMITTED' || r.status === 'DEPLOYED'),
+    (r) => !r.admitted && !NOT_LIVE.has(r.status),
   );
   return {
     organ: matrix.organ,
@@ -371,5 +382,6 @@ module.exports = {
   admit,
   admitMatrix,
   RULES,
+  STATUSES,
   isConsequential,
 };

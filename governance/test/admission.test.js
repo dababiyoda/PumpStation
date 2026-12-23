@@ -21,7 +21,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { admit, admitMatrix, isConsequential } = require('../admission');
+const { admit, admitMatrix, isConsequential, STATUSES } = require('../admission');
 
 /** A minimal feature that expands nothing: the gate's least demanding case. */
 function inert(overrides = {}) {
@@ -404,4 +404,30 @@ test('the wallet-connect entry cites the regression test for the original bug', 
   const wallet = matrix.features.find((f) => f.feature_id === 'wallet-connect');
   const staticMessage = wallet.threats_mitigated.find((t) => t.threat_id === 'T-002');
   assert.match(staticMessage.evidence_ref, /REGRESSION/);
+});
+
+test('a status the contract does not define cannot slip past the gate', () => {
+  const matrix = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'feature-control-matrix.json'), 'utf8'),
+  );
+  const treasury = matrix.features.find((f) => f.feature_id === 'treasury-multisig');
+  for (const status of ['LIVE', 'deployed', 'Deployed', '', undefined]) {
+    const report = admitMatrix({ features: [{ ...treasury, status }] });
+    assert.equal(report.clean, false, `status ${JSON.stringify(status)} passed the gate`);
+  }
+});
+
+test('the gate and the contract agree on the list of statuses', () => {
+  const schema = JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', '..', 'contracts', 'feature-control-matrix.schema.json'), 'utf8'));
+  assert.deepEqual([...STATUSES].sort(), [...schema.$defs.feature.properties.status.enum].sort());
+});
+
+test('nothing in this repository claims to be deployed', () => {
+  // AGENTS.md: building is not activation. No deployment of this service is
+  // recorded, so a DEPLOYED status would be a false completion claim.
+  const matrix = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'feature-control-matrix.json'), 'utf8'),
+  );
+  assert.deepEqual(matrix.features.filter((f) => f.status === 'DEPLOYED'), []);
 });

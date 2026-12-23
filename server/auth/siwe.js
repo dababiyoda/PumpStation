@@ -163,6 +163,7 @@ class NonceStore {
  * @param {string} options.uri
  * @param {number} options.chainId
  * @param {function} options.verifyMessage  (message, signature) => address
+ * @param {function} options.checksum  lowercase address => EIP-55 spelling
  */
 class WalletAuthenticator {
   constructor({
@@ -172,18 +173,41 @@ class WalletAuthenticator {
     statement = 'Sign in to PumpStation. This proves you control this wallet. ' +
       'It does not approve any transaction, transfer or token allowance.',
     verifyMessage,
+    checksum,
     store = new NonceStore(),
   }) {
     if (!domain) throw new AuthError('config', 'domain is required');
     if (typeof verifyMessage !== 'function') {
       throw new AuthError('config', 'verifyMessage function is required');
     }
+    if (typeof checksum !== 'function') {
+      throw new AuthError('config', 'checksum function is required');
+    }
     this.domain = domain;
     this.uri = uri || `https://${domain}`;
     this.chainId = chainId;
     this.statement = statement;
     this.verifyMessage = verifyMessage;
+    this.checksum = checksum;
     this.store = store;
+  }
+
+  /**
+   * The one place a stored challenge becomes signable text, so what is handed
+   * out and what is verified cannot differ. EIP-4361 requires the address in
+   * its EIP-55 spelling; strict parsers refuse the lowercase form.
+   */
+  _messageFor(record) {
+    return buildMessage({
+      domain: this.domain,
+      address: this.checksum(record.address),
+      statement: this.statement,
+      uri: this.uri,
+      chainId: this.chainId,
+      nonce: record.nonce,
+      issuedAt: record.issuedAt,
+      expiresAt: record.expiresAt,
+    });
   }
 
   /** Step 1: hand out a single-use challenge for this address. */
@@ -193,16 +217,7 @@ class WalletAuthenticator {
       nonce: record.nonce,
       issuedAt: record.issuedAt,
       expiresAt: record.expiresAt,
-      message: buildMessage({
-        domain: this.domain,
-        address: record.address,
-        statement: this.statement,
-        uri: this.uri,
-        chainId: this.chainId,
-        nonce: record.nonce,
-        issuedAt: record.issuedAt,
-        expiresAt: record.expiresAt,
-      }),
+      message: this._messageFor(record),
     };
   }
 
@@ -234,16 +249,7 @@ class WalletAuthenticator {
     }
 
     // Rebuilt from stored state. The client's message text is never consulted.
-    const message = buildMessage({
-      domain: this.domain,
-      address: record.address,
-      statement: this.statement,
-      uri: this.uri,
-      chainId: this.chainId,
-      nonce: record.nonce,
-      issuedAt: record.issuedAt,
-      expiresAt: record.expiresAt,
-    });
+    const message = this._messageFor(record);
 
     let recovered;
     try {

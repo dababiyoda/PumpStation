@@ -32,6 +32,7 @@ function authenticator(overrides = {}) {
     uri: `https://${DOMAIN}`,
     chainId: 1,
     verifyMessage: ethers.verifyMessage,
+    checksum: ethers.getAddress,
     ...overrides,
   });
 }
@@ -111,8 +112,10 @@ test('a signature harvested for another domain does not authenticate here', asyn
   const challenge = here.challenge(wallet.address);
   // The victim signs what the hostile site asked for, reusing this nonce.
   const foreignMessage = buildMessage({
+    // Identical to the real message except for the domain and its URI, so
+    // only the domain binding can refuse it.
     domain: OTHER_DOMAIN,
-    address: wallet.address.toLowerCase(),
+    address: wallet.address,
     statement: elsewhere.statement,
     uri: elsewhere.uri,
     chainId: 1,
@@ -219,9 +222,12 @@ test('the signed message binds domain, address, nonce, chain and expiry', () => 
   const wallet = ethers.Wallet.createRandom();
   const challenge = auth.challenge(wallet.address);
 
+  // The URI line also contains the domain, so the first line is checked whole.
+  assert.equal(challenge.message.split('\n')[0],
+    `${DOMAIN} wants you to sign in with your Ethereum account:`);
   for (const bound of [
-    DOMAIN,
-    wallet.address.toLowerCase(),
+    `URI: https://${DOMAIN}`,
+    wallet.address,                     // EIP-55 spelling, as EIP-4361 requires
     `Nonce: ${challenge.nonce}`,
     'Chain ID: 1',
     `Expiration Time: ${challenge.expiresAt}`,

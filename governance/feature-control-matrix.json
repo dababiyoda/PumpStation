@@ -5,10 +5,12 @@
     {
       "feature_id": "wallet-connect",
       "name": "Wallet connection and address attribution",
-      "status": "DEPLOYED",
-      "purpose": "Bind a session to a wallet the user provably controls, so that no institutional command is anonymous and every later action is attributable.",
+      "status": "ADMITTED",
+      "purpose": "Prove that a caller controls one wallet key now, on this site, and keep one record for it. No session, role or permission is issued.",
       "implementation_refs": [
         "server/auth/siwe.js",
+        "server/config.js",
+        "server/users.js",
         "server/middleware/rate-limit.js",
         "server/index.js",
         "client/app.js"
@@ -16,7 +18,7 @@
       "authority_delta": {
         "expands_authority": true,
         "grants": [
-          "authenticated session bound to one wallet address",
+          "one-time proof of control of one wallet address",
           "write own email address to own user record"
         ],
         "principals": ["wallet holder"]
@@ -65,8 +67,8 @@
         {
           "threat_id": "T-007",
           "threat": "Any-origin API access: a hostile site drives this API with a user's credentials.",
-          "control": "CORS origin allowlist from ALLOWED_ORIGINS; an empty allowlist denies rather than permits.",
-          "evidence_ref": "server/index.js cors() origin callback"
+          "control": "Only the configured site origin and ALLOWED_ORIGINS may call the API; any other Origin is refused with 403.",
+          "evidence_ref": "server/test/http.test.js: 'another origin is refused'"
         },
         {
           "threat_id": "T-008",
@@ -92,14 +94,14 @@
       "blast_radius": {
         "bounded": true,
         "max_loss_usd": 0,
-        "scope": "One wallet's session and its own email field. The feature holds no keys, signs no transactions and moves no value, so full compromise of this endpoint yields an attacker a session for an address they already control.",
+        "scope": "The email field on wallet records. The feature issues no session, holds no keys, signs no transactions and moves no value.",
         "containment": "No treasury path exists from this feature. Revocation is by challenge expiry; there is no long-lived token to revoke."
       },
       "recovery": {
         "procedure_ref": "docs/RECOVERY.md#wallet-connect",
         "tested": true,
-        "test_ref": "server/test/siwe.test.js (16 cases, including replay, expiry, cross-domain and address-mismatch attacks)",
-        "last_exercised": "2026-07-27"
+        "test_ref": "server/test/siwe.test.js and server/test/http.test.js",
+        "last_exercised": "2026-12-23"
       },
       "agent_permissions": []
     },
