@@ -107,6 +107,112 @@
     },
 
     {
+      "feature_id": "community-simulation",
+      "name": "Rehearse community agreements with fictional participants and balances",
+      "status": "ADMITTED",
+      "purpose": "Rehearse community agreements with fictional participants and balances",
+      "implementation_refs": [
+        "community/server.mjs",
+        "community/lib/domain.mjs",
+        "community/lib/exchange.mjs",
+        "community/lib/coops.mjs",
+        "community/lib/store.mjs",
+        "community/lib/report.mjs",
+        "community/web/app.js",
+        "community/web/collective.js",
+        "community/web/learn.js",
+        "community/web/games.js"
+      ],
+      "authority_delta": {
+        "expands_authority": false,
+        "grants": [],
+        "principals": []
+      },
+      "financial_exposure": {
+        "expands_exposure": false,
+        "max_at_risk_usd": 0
+      },
+      "threats_mitigated": [
+        {
+          "threat_id": "T-016",
+          "threat": "Duplicate claims, changed terms and conflicted payments.",
+          "control": "Check signed role and exact terms, serialize reservations and enforce one settlement, separate review and snapshot electorates.",
+          "evidence_ref": "community/README.md: Verification"
+        }
+      ],
+      "threats_introduced": [
+        {
+          "threat_id": "T-017",
+          "threat": "A demo role or fictional balance is mistaken for actual authority.",
+          "residual_risk": "medium",
+          "mitigation": "Loopback only, explicit simulator labels, no external adapters, no real identity or money."
+        }
+      ],
+      "blast_radius": {
+        "bounded": true,
+        "max_loss_usd": 0,
+        "scope": "Local synthetic exercise data and local process resources.",
+        "containment": "Loopback only, explicit simulator labels, no external adapters, no real identity or money."
+      },
+      "recovery": {
+        "procedure_ref": "community/README.md#recovery",
+        "tested": true,
+        "test_ref": "community/test/store.test.mjs and community/test/server.test.mjs",
+        "last_exercised": "2026-12-23"
+      },
+      "agent_permissions": []
+    },
+
+    {
+      "feature_id": "local-contract-replay",
+      "name": "Test signed outcomes, escrow and group approvals in a disposable Ethereum VM",
+      "status": "ADMITTED",
+      "purpose": "Test signed outcomes, escrow and group approvals in a disposable Ethereum VM",
+      "implementation_refs": [
+        "community/chain/LocalPass.sol",
+        "community/chain/lab.mjs"
+      ],
+      "authority_delta": {
+        "expands_authority": false,
+        "grants": [],
+        "principals": []
+      },
+      "financial_exposure": {
+        "expands_exposure": false,
+        "max_at_risk_usd": 0
+      },
+      "threats_mitigated": [
+        {
+          "threat_id": "T-018",
+          "threat": "Replayed entry and counterfeit local proof.",
+          "control": "Verify a pinned signature before mirroring and reject a second use of a ticket.",
+          "evidence_ref": "community/README.md: Verification"
+        }
+      ],
+      "threats_introduced": [
+        {
+          "threat_id": "T-019",
+          "threat": "A historical proof may be confused with present access.",
+          "residual_risk": "medium",
+          "mitigation": "Ephemeral VM only. The application checks ticket state independently. No RPC, wallet keys or external entry path."
+        }
+      ],
+      "blast_radius": {
+        "bounded": true,
+        "max_loss_usd": 0,
+        "scope": "Local synthetic exercise data and local process resources.",
+        "containment": "Ephemeral VM only. The application checks ticket state independently. No RPC, wallet keys or external entry path."
+      },
+      "recovery": {
+        "procedure_ref": "community/README.md#recovery",
+        "tested": true,
+        "test_ref": "community/chain/lab.test.mjs and community/test/server.test.mjs",
+        "last_exercised": "2026-12-23"
+      },
+      "agent_permissions": []
+    },
+
+    {
       "feature_id": "shared-challenge-store",
       "name": "Shared challenge store for multi-process deployment",
       "status": "PROPOSED",

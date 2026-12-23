@@ -1,0 +1,219 @@
+.collective {
+  --col-line: #dfe7e2;
+  --col-accent: #145947;
+  --col-tint: #e4f4eb;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.col-head > p,
+.collective h2 + p {
+  margin-top: 5px;
+}
+.collective h2 {
+  font-size: 1.23rem;
+  letter-spacing: -0.035em;
+}
+.collective .row,
+.collective .spread {
+  flex-wrap: wrap;
+}
+.collective .btn {
+  justify-content: center;
+  white-space: normal;
+}
+.collective :is(.col-fields, .col-body, .col-pair, .panel, .btn, .row > div) {
+  min-width: 0;
+}
+.col-fold {
+  padding: 0 16px;
+  border: 1px solid var(--col-line);
+  border-radius: 14px;
+  background: #fff;
+}
+.col-fold summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 10px 0;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--col-accent);
+}
+.col-fold summary::-webkit-details-marker {
+  display: none;
+}
+.col-fold summary svg {
+  width: 18px;
+  height: 18px;
+}
+.col-fold summary svg:last-child {
+  margin-left: auto;
+}
+.col-fold[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.col-fold[open] {
+  padding-bottom: 16px;
+}
+.col-fold[open] summary {
+  margin-bottom: 5px;
+}
+.col-pair,
+.col-events {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+}
+.col-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+}
+.col-fields > label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 0.91rem;
+  min-width: 0;
+}
+.col-fields :is(input, select) {
+  font-weight: 400;
+  font-size: 1rem;
+  min-width: 0;
+}
+.collective :is(.muted, .col-vote) {
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.col-emblem {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: var(--col-tint);
+  color: var(--col-accent);
+  flex: none;
+}
+.col-pool {
+  display: grid;
+  gap: 6px;
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--col-tint);
+  color: #164b39;
+}
+.col-pool strong {
+  font-size: 2rem;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+}
+.col-vote {
+  border-top: 1px solid var(--col-line);
+  padding-top: 16px;
+}
+.col-chat {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+  min-height: 110px;
+}
+.col-chat > div {
+  background: #f3f5f2;
+  border-radius: 0 15px 15px;
+  padding: 12px 16px;
+}
+.col-chat strong {
+  font-size: 0.79rem;
+  color: var(--col-accent);
+}
+.col-chat p {
+  margin-top: 4px;
+}
+.collective .col-chat + .row {
+  flex-wrap: nowrap;
+}
+.col-chat + .row input {
+  flex: 1;
+  min-width: 0;
+}
+.collective .col-event {
+  padding: 0;
+  overflow: hidden;
+}
+.col-poster {
+  min-height: 106px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px;
+  color: #504430;
+  background:
+    radial-gradient(circle at 22% 60%, #ffeec4 22%, transparent 22.5%),
+    radial-gradient(circle at 25% 98%, #f1cc83 44%, transparent 44.5%), #f9e4c5;
+}
+.col-poster > svg {
+  width: 46px;
+  height: 46px;
+  stroke-width: 1.5;
+  transform: rotate(-12deg);
+}
+.col-event:nth-child(even) .col-poster {
+  color: var(--col-accent);
+  background:
+    radial-gradient(circle at 22% 60%, #d7f6da 22%, transparent 22.5%),
+    radial-gradient(circle at 25% 98%, #a2dabb 44%, transparent 44.5%), #cdf0e7;
+}
+.col-poster .tag {
+  background: #fff;
+  color: inherit;
+}
+.col-body {
+  padding: 22px;
+}
+.col-body h2 {
+  margin-top: 5px;
+}
+.col-pass {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.col-pass b {
+  font-size: 1.55rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.col-qr {
+  width: 128px;
+  background: white;
+}
+.col-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.col-request {
+  border-top: 1px solid var(--col-line);
+  padding-top: 16px;
+}
+@media (max-width: 820px) {
+  .col-pair,
+  .col-events {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .col-body,
+  .col-poster {
+    padding: 16px;
+  }
+}

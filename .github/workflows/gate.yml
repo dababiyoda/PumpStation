@@ -49,3 +49,16 @@ jobs:
         env:
           MONGODB_TEST_URI: mongodb://localhost:27017/pumpstation_test
         run: npm test
+
+  community:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked local simulator and EVM dependencies
+        run: npm run community:install
+      - name: Test community flows, receipts and contracts
+        run: npm run test:community
