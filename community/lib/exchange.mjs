@@ -14,6 +14,7 @@ const FIELDS = {
   'gig.dispute': ['id', 'text'],
   'gig.resolve': ['id', 'text', 'pay'],
   'gig.expire': ['id'],
+  'gig.appeal': ['id', 'text'],
   'gig.cancel': ['id'],
   'gig.fund': ['id'],
   'gig.comment': ['id', 'text'],
@@ -60,7 +61,25 @@ function terms(g) {
     60 * MINUTE,
     DAY,
   ];
+  if (g.machine)
+    fields.push([
+      'machine',
+      Object.entries(g.machine).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    ]);
+  if (g.dealDigest) fields.push(['agreement', g.dealDigest]);
   return createHash('sha256').update(JSON.stringify(fields)).digest('hex');
+}
+
+export function sealGig(g) {
+  check(!g.worker && g.status === 'open', 'Only a new offer can be sealed.');
+  g.terms = terms(g);
+}
+
+function review(g, now, reason) {
+  g.status = 'disputed';
+  g.reason = reason;
+  g.deadline = null;
+  g.reviewStarted = now;
 }
 
 export function exchangeHeld(s) {
@@ -156,7 +175,7 @@ function post(s, owner, c, now, translation = null) {
   return { ref: g.id, ...(g.agent ? {} : { amount: g.amount }) };
 }
 
-export function exchange(s, actor, c, now) {
+export function exchange(s, actor, c, now, device = false) {
   check(typeof actor === 'string' && Object.hasOwn(s.users, actor), 'Unknown account.');
   check(integer(now, 0, Number.MAX_SAFE_INTEGER - 2 * DAY), 'Invalid time.');
   check(c && typeof c.type === 'string' && Object.hasOwn(FIELDS, c.type), 'Unknown gig action.');
@@ -177,11 +196,29 @@ export function exchange(s, actor, c, now) {
     'The agreed terms changed. Review the record.'
   );
   check(now >= (g.submittedAt ?? g.claimedAt ?? g.fundedAt ?? g.created), 'Stale command time.');
+  check(!g.reviewStarted || now >= g.reviewStarted, 'Stale command time.');
   const owner = actor === g.owner;
   const worker = actor === g.worker;
+  check(
+    !g.privateDeal || owner || worker || (actor === 'sam' && g.status === 'disputed'),
+    'Gig not found.'
+  );
+  if (g.machine?.kind === 'delivery' && ['gig.submit', 'gig.cancel'].includes(c.type))
+    check(device, 'Report through the paired device or request review.');
   const open = g.status === 'open' && now < g.expires;
   const result = { ref: g.id };
 
+  // Expiry wins over both late approval and late cancellation. No funds
+  // move. Preserve the original request hash, label the outcome accurately.
+  if (
+    g.deadline &&
+    now >= g.deadline &&
+    ((c.type === 'gig.approve' && owner && g.status === 'submitted') ||
+      (c.type === 'gig.cancel' && worker && g.status === 'claimed'))
+  ) {
+    review(g, now, 'Deadline passed. Independent review required.');
+    return { ...result, diverted: true };
+  }
   switch (c.type) {
     case 'gig.fund':
       check(
@@ -194,7 +231,10 @@ export function exchange(s, actor, c, now) {
       check(open && !owner, 'This gig is unavailable to you.');
       check(c.terms === g.terms, 'Review the current terms before accepting.');
       check(
-        !s.gigs.some((other) => other.worker === actor && other.status === 'claimed'),
+        ![
+          ...s.gigs,
+          ...(s.crews ?? []).filter((x) => x.status === 'active').flatMap((x) => x.shares),
+        ].some((other) => other.worker === actor && other.status === 'claimed'),
         'Submit or cancel your current gig first.'
       );
       g.worker = actor;
@@ -213,7 +253,7 @@ export function exchange(s, actor, c, now) {
       g.proof = line(c.text);
       g.submittedAt = now;
       if (overdue || g.status === 'disputed') {
-        if (overdue) g.reason = 'Late evidence. Independent review required.';
+        if (overdue) review(g, now, 'Late evidence. Independent review required.');
         g.status = 'disputed';
         g.deadline = null;
       } else {
@@ -230,11 +270,15 @@ export function exchange(s, actor, c, now) {
         (owner || worker) && ['claimed', 'submitted'].includes(g.status),
         'Only participants may open a case on active work.'
       );
-      g.reason = line(c.text);
+      review(g, now, line(c.text));
       g.disputedBy = actor;
-      g.status = 'disputed';
-      g.deadline = null;
       break;
+    case 'gig.appeal': {
+      check((owner || worker) && g.status === 'disputed', 'No open case.');
+      check(!(g.appeals || []).some((a) => a.by === actor), 'Statement already recorded.');
+      (g.appeals ??= []).push({ by: actor, at: now, text: line(c.text) });
+      break;
+    }
     case 'gig.resolve': {
       check(
         actor === 'sam' && !owner && !worker && g.status === 'disputed',
@@ -250,12 +294,13 @@ export function exchange(s, actor, c, now) {
     case 'gig.expire':
       if (g.status === 'claimed' || g.status === 'submitted') {
         check(now >= g.deadline, 'The deadline has not passed.');
-        g.status = 'disputed';
-        g.reason = 'Deadline passed. Independent review required.';
-        g.deadline = null;
+        review(g, now, 'Deadline passed. Independent review required.');
         break;
       }
-      check(now >= g.expires && ['draft', 'open'].includes(g.status), 'This offer cannot be expired.');
+      check(
+        now >= g.expires && ['draft', 'open'].includes(g.status),
+        'This offer cannot be expired.'
+      );
       if (g.status === 'open') return settle(s, g, now, false);
       g.status = 'cancelled';
       g.closedAt = now;

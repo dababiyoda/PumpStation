@@ -229,7 +229,10 @@ export class Store {
   }
 
   read() {
-    return this.#transaction(false, ({ version, state }) => ({ version, state: JSON.parse(state) }));
+    return this.#transaction(false, ({ version, state }) => ({
+      version,
+      state: JSON.parse(state),
+    }));
   }
 
   receipts() {
@@ -248,14 +251,20 @@ export class Store {
     return this.#transaction(true, (snap) => {
       const token = hash(encode([snap.salt, actor, key.toLowerCase()]));
       const digest = hash(encode([snap.salt, version, command]));
-      const replay = this.#db.prepare('SELECT version, digest FROM events WHERE token=?').get(token);
+      const replay = this.#db
+        .prepare('SELECT version, digest FROM events WHERE token=?')
+        .get(token);
       if (replay) {
         check(replay.digest === digest, 'REPLAY');
-        return { version: replay.version, receipt: structuredClone(this.#history[replay.version - 1]) };
+        return {
+          version: replay.version,
+          receipt: structuredClone(this.#history[replay.version - 1]),
+        };
       }
       check(version === snap.version, 'STALE');
       const state = JSON.parse(snap.state);
       const time = Date.now();
+      check(time >= (this.#history.at(-1)?.time ?? 0), 'CLOCK_ROLLBACK');
       const result = reduce(state, actor, structuredClone(command), time);
       const encoded = encode(state);
       const next = version + 1;
@@ -266,7 +275,12 @@ export class Store {
         version: next,
         time,
         actor,
-        type: command.type,
+        type:
+          result?.diverted === true
+            ? command.type.startsWith('crew.')
+              ? 'crew.expire'
+              : 'gig.expire'
+            : command.type,
         ref: result?.ref,
         ...(result?.amount !== undefined && { amount: result.amount }),
         ...(result?.subject !== undefined && { subject: result.subject }),

@@ -146,7 +146,12 @@ test('server adapter checks its inputs and returns a portable, JSON-safe mirror'
   const purchase = act('maya', { type: 'event.buy', id: 'e1' });
   const different = act('nico', { type: 'event.buy', id: 'e1' });
   act('maya', { type: 'event.present', id: 'e1' });
-  const check = act('lea', { type: 'event.checkin', id: 'e1', pass: purchase.ref, presentation: 1 });
+  const check = act('lea', {
+    type: 'event.checkin',
+    id: 'e1',
+    pass: purchase.ref,
+    presentation: 1,
+  });
   await assert.rejects(attest(pin, different, check), /mismatch/);
   await assert.rejects(attest(pin, purchase, { ...check, ref: different.ref }), /Untrusted/);
   await assert.rejects(attest(pin, check), /issuance/);
@@ -235,4 +240,52 @@ test('late joins, conflicts, rejection and expiry cannot redirect or strand grou
   assert.equal((await call('active'))[0], ZeroHash);
   assert.equal((await call('proposals', [second])).status, 4n);
   assert.equal((await call('pool'))[0], 14000n);
+});
+
+import { createBridge, readJournal } from './bridge.mjs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { mkdtempSync, copyFileSync, rmSync } from 'node:fs';
+test('signed journal rebuilds the local VM after interruption, rejects divergence and invalidates a gift or refund', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ps-journal-'));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const path = join(dir, 'ledger');
+  const store = new Store(path, initial());
+  const pin = store.fingerprint;
+  const run = (actor, command) =>
+    store.commit({ actor, command, key: randomUUID(), version: store.read().version }, apply)
+      .receipt;
+  const m = await createBridge(pin);
+  const pass = run('maya', { type: 'event.buy', id: 'e1' }).ref;
+  const saved = await m.sync(store.receipts());
+  const first = m.proof(pass, 1);
+  assert.equal(first.owner, worker);
+  assert.deepEqual(await m.sync(store.receipts()), saved);
+  const offer = run('maya', { type: 'event.gift', id: 'e1', user: 'nico' }).ref;
+  run('nico', { type: 'event.accept', id: 'e1', offer });
+  await m.sync(store.receipts());
+  assert.throws(() => m.proof(pass, 1));
+  assert.equal(m.proof(pass, 3).owner, poster);
+  assert.notEqual(m.proof(pass, 3).tokenId, first.tokenId);
+  run('nico', { type: 'event.present', id: 'e1' });
+  run('lea', { type: 'event.checkin', id: 'e1', pass, presentation: 1 });
+  const returned = run('maya', { type: 'event.buy', id: 'e2' }).ref;
+  run('nico', { type: 'event.cancel', id: 'e2' });
+  const snapshot = await m.sync(store.receipts());
+  store.close();
+  const copy = join(dir, 'copy');
+  copyFileSync(path, copy);
+  const rows = readJournal(copy);
+  const rebuilt = await createBridge(pin, saved);
+  assert.deepEqual(await rebuilt.sync(rows), snapshot);
+  assert.deepEqual(rebuilt.proof(pass, 7), m.proof(pass, 7));
+  assert.equal(rebuilt.proof(pass, 7).status, 'consumed');
+  assert.equal(rebuilt.proof(returned, 7).status, 'void');
+  await assert.rejects(rebuilt.sync(rows.slice(0, -1)), /divergence/);
+  assert.throws(() => rebuilt.proof(pass, 7));
+  const forged = structuredClone(rows);
+  forged[1].actor = 'sam';
+  await assert.rejects(m.sync(forged), /divergence/);
+  const bad = await createBridge(pin, { version: 1, head: 'a'.repeat(64) });
+  await assert.rejects(bad.sync(rows), /divergence/);
 });

@@ -1,5 +1,9 @@
+import { crew, bindCrew } from './crew.js';
+import { assets, bindAssets } from './assets.js';
+import { deals, bindDeals, startDeal } from './deals.js';
+import { machines, bindMachines } from './machines.js';
 import { meetingPanel, bindMeeting } from './meet.js';
-import { learn, bindLearn, onPaid } from './learn.js';
+import { learn, bindLearn, onPaid, withdraw as clearLesson } from './learn.js';
 import { collective, bindCollective } from './collective.js';
 import { games, bindGames } from './games.js';
 
@@ -50,7 +54,21 @@ let s,
   timer;
 let route = location.hash.slice(1) || 'feed';
 let alerts = sessionStorage.alerts === 'true';
-const locales = ['feed', 'work', 'groups', 'events', 'merchant', 'games', 'wallet', 'learn'];
+let independent = true;
+const locales = [
+  'assets',
+  'crew',
+  'deals',
+  'machines',
+  'feed',
+  'work',
+  'groups',
+  'events',
+  'merchant',
+  'games',
+  'wallet',
+  'learn',
+];
 function toast(msg) {
   clearTimeout(timer);
   const out = $('#toast');
@@ -73,10 +91,59 @@ async function request(path, data = {}) {
   const bytes = new TextEncoder().encode(
     JSON.stringify(['ps.demo.v1', location.host, path, token, data])
   );
-  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, signing.privateKey, bytes);
-  return post(path, { token, data, signature: btoa(String.fromCharCode(...new Uint8Array(sig))) });
+  const sig = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    signing.privateKey,
+    bytes
+  );
+  const result = await post(path, {
+    token,
+    data,
+    signature: btoa(String.fromCharCode(...new Uint8Array(sig))),
+  });
+  if (grant?.token !== token) throw new Error('Session changed');
+  return result;
 }
-async function selectRole(actor) {
+function login(message = '') {
+  close();
+  document.documentElement.lang = es ? 'es' : 'en';
+  app.innerHTML = `<main class="entry stack">
+    <span class="eyebrow">PumpStation · ${t('Private practice', 'Práctica privada')}</span>
+    <h1>${t('Open your account', 'Abre tu cuenta')}</h1>
+    <p>${t('Use your own code from the local operator. All funds and identities are simulated.', 'Usa tu código personal del operador local. Los fondos y perfiles son de prueba.')}</p>
+    <form id="login" class="stack">
+     <label>${t('Private code', 'Código privado')}<input type="password" autocomplete="off" name="code" required maxlength="43" minlength="43"></label>
+     <button class="btn primary">${t('Sign in', 'Ingresar')}</button>
+     <div role="alert">${esc(message)}</div>
+    </form><button class="text" id="entry-lang">${es ? 'English' : 'Español'}</button>
+  </main>`;
+  $('#login').onsubmit = (e) => {
+    e.preventDefault();
+    const code = e.target.elements.code.value;
+    e.target.reset();
+    selectRole(null, code);
+  };
+  $('#entry-lang').onclick = () => {
+    es = !es;
+    localStorage.language = es ? 'es' : 'en';
+    login();
+  };
+}
+function signOut() {
+  if (s) clearLesson(s.actor);
+  sessionStorage.removeItem('alerts');
+  sessionStorage.removeItem('role');
+  close();
+  app.replaceChildren();
+  sheet.replaceChildren();
+  s = null;
+  grant = null;
+  signing = null;
+  history.replaceState(null, '', location.pathname);
+  location.reload();
+}
+async function selectRole(actor, code) {
+  if (independent && !code) return;
   if (busy) return;
   busy = true;
   try {
@@ -85,20 +152,23 @@ async function selectRole(actor) {
       'sign',
       'verify',
     ]);
-    grant = await post('/demo', {
-      actor,
+    grant = await post(independent ? '/login' : '/demo', {
+      ...(independent ? { code } : { actor }),
       publicKey: await crypto.subtle.exportKey('jwk', signing.publicKey),
     });
-    sessionStorage.role = actor;
+    if (!independent) sessionStorage.role = actor;
+    else setTimeout(signOut, Math.max(0, grant.expires - Date.now()));
     s = await request('/read');
     if (s.fingerprint !== grant.fingerprint) throw new Error('Issuer mismatch');
-    if (actor === 'sam' || route === 'work') route = 'work';
+    if (s.actor === 'sam' && route !== 'crew') route = 'work';
     search = '';
     tab = 'near';
     close();
     render();
     history.replaceState(null, '', '#' + route);
   } catch (e) {
+    if (independent)
+      return login(t('Check the code and try again.', 'Verifica el código e intenta otra vez.'));
     app.innerHTML = `<main>${esc(e.message)} <a href="/">${t('Restart', 'Reiniciar')}</a></main>`;
   } finally {
     busy = false;
@@ -106,17 +176,20 @@ async function selectRole(actor) {
 }
 function err(e) {
   if (e.status === 401) {
+    if (independent) return signOut();
     close();
     app.innerHTML = `<main>${t('Session expired.', 'Sesión vencida.')} <a href="/">${t('Restart', 'Reiniciar')}</a></main>`;
     return;
   }
   const msg =
-    e.status === 409
-      ? t(
-          'The listing changed. Check the latest version.',
-          'La publicación cambió. Revisa la versión actual.'
-        )
-      : e.message;
+    s?.paused && e.status === 422
+      ? t('New commitments paused', 'Nuevos acuerdos en pausa')
+      : e.status === 409
+        ? t(
+            'The listing changed. Check the latest version.',
+            'La publicación cambió. Revisa la versión actual.'
+          )
+        : e.message;
   if (sheet.open) {
     const notice = sheet.querySelector('[role=alert]');
     if (notice) notice.textContent = msg;
@@ -163,7 +236,7 @@ function go(next) {
   close();
   if (next === 'post') return postGig();
   route = locales.includes(next) ? next : 'feed';
-  if (s.actor === 'sam') route = 'work';
+  if (s.actor === 'sam' && route !== 'crew') route = 'work';
   if (location.hash !== '#' + route) history.pushState(null, '', '#' + route);
   render();
   window.scrollTo(0, 0);
@@ -181,7 +254,7 @@ function navigate(lane) {
   } else go(lane);
 }
 function ctx() {
-  return { route, t, go, refresh: render, navigate, s, icon, money, esc, act, toast };
+  return { route, t, go, show, close, refresh: render, navigate, s, icon, money, esc, act, toast };
 }
 const initials = (id) =>
   s.people[id]
@@ -193,7 +266,9 @@ const button = (action, label, symbol, cls = 'btn') =>
   `<button class="${cls}" data-action="${action}">${symbol ? icon(symbol) : ''}${label}</button>`;
 function render() {
   document.documentElement.lang = es ? 'es' : 'en';
-  if (!locales.includes(route) || s.actor === 'sam') route = s.actor === 'sam' ? 'work' : 'feed';
+  if (!locales.includes(route) || (s.actor === 'sam' && route !== 'crew'))
+    route = s.actor === 'sam' ? 'work' : 'feed';
+  app.dataset.version = s.version;
   onPaid(s);
   const nav = [
     ['feed', 'radio', t('Live feed', 'En vivo')],
@@ -202,10 +277,14 @@ function render() {
       'briefcase-business',
       s.actor === 'sam' ? t('Review', 'Revisión') : t('My gigs', 'Mis trabajos'),
     ],
+    ['deals', 'handshake', t('Deals', 'Tratos')],
     ['groups', 'users-round', t('Groups', 'Grupos')],
+    ['crew', 'hard-hat', t('Crew', 'Equipo')],
+    ['assets', 'package', t('Shared gear', 'Bienes comunes')],
     ['events', 'ticket', t('Events', 'Eventos')],
     ['merchant', 'store', t('Checkout', 'Cobros')],
     ['games', 'trophy', t('Games', 'Juegos')],
+    ['machines', 'bot', t('Robots', 'Robots')],
     ['wallet', 'wallet', t('Wallet', 'Billetera')],
     ['learn', 'book-open', t('FIRE guide', 'Guía FIRE')],
   ];
@@ -230,15 +309,19 @@ function render() {
     merchant: () => collective(ctx()),
     events: () => collective(ctx()),
     games: () => games(ctx()),
+    deals: () => deals(ctx()),
+    machines: () => machines(ctx()),
+    assets: () => assets(ctx()),
+    crew: () => crew(ctx()),
   };
   app.innerHTML = `<header><div class="bar">
     <a href="#feed" class="wordmark" data-route="feed"><span class="mark"><svg width="26" height="26" viewBox="0 0 30 30" fill="none"><path d="M3 16h5l4-11 6 20 4-11h5" stroke="white" stroke-width="3.7" stroke-linejoin="round" stroke-linecap="round"/></svg></span>PumpStation</a>
-    <div class="row"><span class="demo">${t('Simulated funds', 'Saldo simulado')}</span>
+    <div class="row"><span class="demo">${independent ? t('Private · Simulated', 'Privado · Simulación') : t('Tutorial · Simulated funds', 'Tutorial · Saldo simulado')}</span>
     ${button('language', es ? 'EN' : 'ES', null, 'plain lang')}
-    <button class="user row" data-action="roles" aria-label="${t('Switch demo role', 'Cambiar perfil de prueba')}">${portrait(s.actor)}<b>${s.me.name}</b>${icon('chevron-down')}</button></div>
+    <button class="user row" data-action="${independent ? 'logout' : 'roles'}" aria-label="${independent ? t('Sign out', 'Salir') : t('Switch demo role', 'Cambiar perfil de prueba')}">${portrait(s.actor)}<b>${s.me.name}</b>${icon(independent ? 'log-out' : 'chevron-down')}</button></div>
   </div></header>
   <div class="layout"><aside><nav>${nav
-    .filter(([key]) => s.actor !== 'sam' || key === 'work')
+    .filter(([key]) => s.actor !== 'sam' || ['work', 'crew'].includes(key))
     .map(
       ([key, i, label]) =>
         `<a href="#${key}" data-route="${key}" ${route === key ? 'aria-current="page"' : ''}>${icon(i)}${label}</a>`
@@ -247,11 +330,16 @@ function render() {
       ''
     )}${s.actor !== 'sam' ? '<button id="explore">' + icon('menu') + t('More', 'Más') + '</button>' : ''}</nav>
     ${s.actor !== 'sam' ? `<div class="balance"><small>${t('Available', 'Disponible')}</small><strong>${money(s.me.balance)}</strong><button class="text" data-route="wallet">${t('Open wallet', 'Ver billetera')} ${icon('arrow-up-right')}</button></div>` : ''}
-    <button class="rolelink" data-action="roles">${icon('repeat-2')} ${t('Switch demo role', 'Cambiar perfil')}</button>
-    </aside><main>${main[route]()}</main></div>`;
+    ${independent ? '' : `<button class="rolelink" data-action="roles">${icon('repeat-2')} ${t('Switch demo role', 'Cambiar perfil')}</button>`}
+    </aside><main>${s.paused ? `<p class="well" role="status">${t('New commitments paused. You can finish existing work or request review.', 'Nuevos acuerdos en pausa. Puedes terminar trabajos activos y solicitar revisión.')}</p>` : ''}${main[route]()}</main></div>`;
   if ($('#explore')) $('#explore').onclick = more;
   if (route === 'learn') bindLearn(ctx());
   if (['groups', 'events', 'merchant'].includes(route)) bindCollective(ctx());
+  if (route === 'deals') bindDeals(ctx());
+  if (route === 'wallet') bindReferences();
+  if (route === 'crew') bindCrew(ctx());
+  if (route === 'assets') bindAssets(ctx());
+  if (route === 'machines') bindMachines(ctx());
   if (route === 'games') bindGames(ctx());
   if (route === 'feed') bindFeed();
   icons();
@@ -320,7 +408,9 @@ function feed() {
       ['remote', t('Remote', 'En línea')],
       ['saved', t('Saved', 'Guardados')],
     ]
-      .map(([key, name]) => `<button data-tab="${key}" aria-pressed="${tab === key}">${name}</button>`)
+      .map(
+        ([key, name]) => `<button data-tab="${key}" aria-pressed="${tab === key}">${name}</button>`
+      )
       .join('')}</div>
     <label class="search">${icon('search')}<input id="query" placeholder="${t('Search gigs', 'Buscar')}" type="search" aria-label="${t('Search gigs', 'Buscar')}" value="${esc(search)}"></label></div>
     <div class="feed-grid"><section><div class="spread count"><b id="count"></b><span class="muted">${t('Newest first', 'Más recientes')}</span></div><div class="stack" id="cards"></div></section>
@@ -330,7 +420,8 @@ function feed() {
     <button class="plain alert" data-action="alert" aria-pressed="${alerts}">${icon(alerts ? 'bell-ring' : 'bell')} ${t('Nearby alerts', 'Alertas locales')}<span class="toggle"></span></button>
     <small>${t('While this tab is open. Distances are simulated.', 'Mientras esta pestaña esté abierta. Distancias simuladas.')}</small></section>
     <section class="panel lesson"><span class="eyebrow">UNIIMENTE · FIRE</span><h3>${t('Plan your first savings goal', 'Planea tu primera meta de ahorro')}</h3><button class="text" data-route="learn">${t('Open guide', 'Ver guía')} ${icon('arrow-right')}</button></section>
-    <button class="panel spread" data-route="events"><span class="row">${icon('ticket')} ${t('Local events', 'Eventos locales')}</span>${icon('chevron-right')}</button></div></div>`;
+    <button class="panel spread" data-route="deals"><span class="row">${icon('handshake')} ${t('Make a deal', 'Hacer un trato')}</span>${icon('chevron-right')}</button>
+    <button class="panel spread" data-route="events" ><span class="row">${icon('ticket')} ${t('Local events', 'Eventos locales')}</span>${icon('chevron-right')}</button></div></div>`;
 }
 function bindFeed() {
   function update() {
@@ -369,7 +460,7 @@ function work() {
   );
   return `<div class="stack"><div class="spread"><h1>${reviewer ? t('Disputes', 'Disputas') : t('My gigs', 'Mis trabajos')}</h1>
   ${reviewer ? '' : button('post', t('Post a gig', 'Publicar trabajo'), 'plus', 'btn primary')}</div>
-  ${items.map(card).join('') || empty(t('Nothing here yet. Check the live feed or switch demo role.', 'Aún no hay nada. Explora trabajos o cambia de perfil.'))}</div>`;
+  ${items.map(card).join('') || empty(t('Nothing here yet. Check the live feed.', 'Aún no hay nada. Explora trabajos.'))}</div>`;
 }
 
 function showGig(id) {
@@ -384,6 +475,7 @@ function showGig(id) {
     claimed = g.status === 'claimed',
     submitted = g.status === 'submitted',
     disputed = g.status === 'disputed';
+  const delivery = g.machine?.kind === 'delivery';
   const expired = (open || draft) && Date.now() >= g.expires;
   const action = (name, label, style = 'btn primary') =>
     `<button class="${style}" data-do="${name}">${label}</button>`;
@@ -411,31 +503,50 @@ function showGig(id) {
     ${open || draft ? `<small>${t('Offer ends', 'Vence')} ${date(g.expires)} · ${t('Finish within', 'Termina en')} ${g.minutes + 60} min · ${t('Review within 24h', 'Revisión en 24 h')}</small>` : ''}
     ${g.deadline ? `<small>${t('Due by', 'Plazo')} ${date(g.deadline)}</small>` : ''}
     </div>
-    ${meetingPanel(g, ctx())}
+    ${g.machine ? `<button class="btn" data-route="machines">${icon('bot')} ${esc(g.machine.label)} · ${t('Robot desk', 'Panel de robots')}</button>` : ''}
+    ${delivery ? '' : meetingPanel(g, ctx())}
+    ${open && !owner ? `<details><summary>${t('Estimate after costs', 'Estimar después de gastos')}</summary><label>${t('Transport and supplies ($)', 'Transporte y materiales ($)')}<input type="number" id="cost" min="0" step="0.01" max="99999" placeholder="0"></label><output id="net" aria-live="polite"></output></details>` : ''}
+    ${(g.appeals ?? []).map((a) => `<p>${esc(s.people[a.by])} · ${esc(a.text)}</p>`).join('')}
+    ${disputed && g.reviewStarted && Date.now() - g.reviewStarted >= 86400000 ? `<b>${t('Review overdue · funds held', 'Revisión atrasada · fondos reservados')}</b>` : ''}
+    ${disputed && (owner || worker) && !g.appeals?.some((a) => a.by === s.actor) ? form('appeal', t('Add a review statement', 'Agregar aclaración'), t('Add context for the reviewer', 'Aclara tu caso')) : ''}
     ${g.proof ? `<p><b>${t('Work note', 'Evidencia')}</b> · ${esc(g.proof)}</p>` : ''}
     ${g.reason ? `<p><b>${t('Case', 'Caso')}</b> · ${esc(g.reason)}</p>` : ''}
     ${g.resolution ? `<p><b>${t('Decision', 'Decisión')}</b> · ${esc(g.resolution)}</p>` : ''}
     ${open && !owner && !expired ? action('claim', t('Accept for ', 'Aceptar por ') + money(g.amount)) : ''}
     ${draft && owner && !expired ? action('fund', t('Fund and publish · ', 'Reservar y publicar · ') + money(g.amount)) : ''}
-    ${(claimed || disputed) && worker && !g.proof ? form('submit', t('Submit work note', 'Enviar evidencia'), t('Describe what you finished', 'Cuenta qué terminaste')) : ''}
+    ${(claimed || disputed) && worker && !delivery && !g.proof ? form('submit', t('Submit work note', 'Enviar evidencia'), t('Describe what you finished', 'Cuenta qué terminaste')) : ''}
     ${submitted && owner ? action('approve', t('Approve and pay ', 'Aprobar y pagar ') + money(g.amount)) : ''}
-    ${next ? button('switch-' + next, t('Try as ', 'Probar como ') + who(next), 'repeat-2') : ''}
-    ${((open || draft) && owner) || (claimed && worker) ? action('cancel', t('Cancel and close gig', 'Cancelar y cerrar trabajo'), 'btn') : ''}
+    ${next && !independent ? button('switch-' + next, t('Try as ', 'Probar como ') + who(next), 'repeat-2') : ''}
+    ${((open || draft) && owner) || (claimed && worker && !delivery) ? action('cancel', t('Cancel and close gig', 'Cancelar y cerrar trabajo'), 'btn') : ''}
     ${expired || (g.deadline && g.deadline <= Date.now()) ? action('expire', expired ? t('Close expired offer', 'Cerrar oferta vencida') : t('Send to review', 'Enviar a revisión'), 'btn') : ''}
     ${(claimed || submitted) && (owner || worker) ? `<details><summary>${t('Report a problem', 'Reportar un problema')}</summary>${form('dispute', t('Request review', 'Solicitar revisión'), t('What went wrong?', '¿Qué pasó?'))}</details>` : ''}
     ${disputed && review ? form('resolve', t('Explain your decision', 'Explica tu decisión'), t('Reason for decision', 'Motivo'), `<div class="row">${g.proof ? `<button value="pay" class="btn primary">${t('Pay worker', 'Pagar')}</button>` : ''}<button value="refund" class="btn">${t('Refund poster', 'Devolver fondos')}</button></div>`) : ''}
     ${g.status === 'paid' && worker ? `<button class="btn primary" data-route="wallet">${t('View receipt in wallet', 'Ver recibo en billetera')}</button>` : ''}
+    ${g.status === 'paid' && owner && !delivery ? `<button class="btn" data-rehire="${g.worker}">${t('Hire again', 'Volver a contratar')}</button>` : ''}
     ${g.comments.map((c) => `<p><b>${s.people[c.actor]}</b> · ${esc(c.text)}</p>`).join('')}
     ${(open && !expired) || ((owner || worker) && (claimed || submitted)) ? form('comment', t('Add public comment', 'Comentar en público'), t('Leave out personal details', 'Evita datos personales')) : ''}
     <details><summary>${t('Agreement fingerprint', 'Huella del acuerdo')}</summary><code>${g.terms}</code></details>
   </section>`);
-  bindMeeting(sheet, id, act);
+  if (!delivery) bindMeeting(sheet, id, act);
+  if ($('#cost'))
+    $('#cost').oninput = (e) => {
+      $('#net').textContent =
+        e.target.validity.valid && e.target.value
+          ? money(g.amount - Math.round(e.target.valueAsNumber * 100)) +
+            t(' before tax · estimate only', ' antes de impuestos · solo estimado')
+          : '';
+    };
   sheet.querySelectorAll('[data-do]').forEach(
     (el) =>
       (el.onclick = async () => {
         const op = el.dataset.do;
-        const ok = await act({ type: 'gig.' + op, id, ...(op === 'claim' ? { terms: g.terms } : {}) });
-        if (ok && op === 'approve') toast(t('Payment recorded', 'Pago registrado'));
+        const ok = await act({
+          type: 'gig.' + op,
+          id,
+          ...(op === 'claim' ? { terms: g.terms } : {}),
+        });
+        if (ok && s.gigs.find((x) => x.id === id)?.status === 'paid' && op === 'approve')
+          toast(t('Payment recorded', 'Pago registrado'));
       })
   );
   sheet.querySelectorAll('form[data-form]').forEach(
@@ -491,16 +602,48 @@ function postGig() {
   };
 }
 const receipts = () =>
-  s.receipts.filter((r) => r.amount || r.type === 'gig.claim' || r.type === 'event.checkin').reverse();
+  s.receipts
+    .filter(
+      (r) =>
+        r.amount ||
+        [
+          'gig.expire',
+          'gig.claim',
+          'event.checkin',
+          'event.scan',
+          'event.gift',
+          'event.accept',
+        ].includes(r.type)
+    )
+    .reverse();
 const actions = () => ({
+  'proof.share': t('Work reference', 'Referencia laboral'),
+  'proof.revoke': t('Reference withdrawn', 'Referencia retirada'),
+  'crew.fund': t('Crew budget held', 'Fondos de equipo reservados'),
+  'crew.pay': t('Crew member paid', 'Pago a integrante'),
+  'crew.resolve': t('Share resolved', 'Pago resuelto'),
+  'asset.pledge': t('Equipment reserved', 'Aporte reservado'),
+  'asset.expire': t('Equipment refunds', 'Devoluciones de aportes'),
+  'asset.withdraw': t('Equipment refunds', 'Devoluciones de aportes'),
+  'asset.confirm': t('Equipment purchased', 'Compra de equipo'),
+  'machine.favors': t('Robot favors funded', 'Favores financiados'),
+  'machine.hire': t('Robot delivery held', 'Reserva para entrega'),
+  'machine.fail': t('Delivery refunded', 'Entrega reembolsada'),
+  'machine.cancel': t('Delivery cancelled', 'Entrega cancelada'),
+  'machine.stop': t('Robot stopped', 'Robot detenido'),
+  'deal.accept': t('Agreement funded', 'Trato con fondos'),
   'gig.claim': t('Gig accepted', 'Trabajo aceptado'),
   'gig.approve': t('Work paid', 'Trabajo pagado'),
   'gig.post': t('Budget held', 'Fondos reservados'),
   'gig.cancel': t('Gig cancelled', 'Trabajo cancelado'),
   'gig.resolve': t('Case closed', 'Caso cerrado'),
-  'gig.expire': t('Offer expired', 'Oferta vencida'),
+  'gig.expire': t('Deadline reached', 'Plazo vencido'),
   'group.contribute': t('Contribution', 'Aporte'),
   'group.vote': t('Group payment', 'Pago de grupo'),
+  'pos.refund': t('Sale refunded', 'Devolución'),
+  'event.gift': t('Pass offered', 'Pase ofrecido'),
+  'event.accept': t('Pass accepted', 'Pase aceptado'),
+  'event.scan': t('Staff admission', 'Ingreso con personal'),
   'pos.pay': t('Checkout', 'Cobro'),
   'event.buy': t('Pass reserved', 'Entrada reservada'),
   'event.checkin': t('Admission', 'Entrada usada'),
@@ -512,6 +655,84 @@ const actions = () => ({
   'save.deposit': t('Set aside', 'Ahorro'),
   'save.withdraw': t('Released savings', 'Ahorro liberado'),
 });
+function workReferences() {
+  const offers = s.gigs.filter(
+    (g) => g.status === 'paid' && !g.reviewedBy && !g.machine && g.worker === s.actor
+  );
+  const proofs = s.references.filter((p) => !p.revoked && p.expires > Date.now());
+  if (!offers.length && !proofs.length) return '';
+  return `<section class="panel stack"><h2>${t('Work references', 'Referencias laborales')}</h2>
+  <small>${t('Share your name and work category with one person for 7 days. They can export a signed copy. Your pay, notes and customer stay private.', 'Comparte tu nombre y tipo de trabajo con una persona por 7 días. Puede descargar una copia firmada. Tu pago, notas y cliente son privados.')}</small>
+  ${offers
+    .map((g) => {
+      const recipients = Object.entries(s.people).filter(
+        ([id]) =>
+          !['sam', g.owner, s.actor].includes(id) &&
+          !proofs.some((p) => p.gig === g.id && p.to === id)
+      );
+      return recipients.length
+        ? `<form data-share="${g.id}" class="stack"><label>${title(g)}
+    <select required name="to"><option value="">${t('Choose recipient', 'Elegir destinatario')}</option>${recipients.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select></label>
+    <button class="btn">${t('Share reference', 'Compartir referencia')}</button></form>`
+        : '';
+    })
+    .join('')}
+  ${proofs
+    .map(
+      (
+        p
+      ) => `<div class="well stack"><b>${esc(s.people[p.worker])} · ${esc(p.ref.split('.')[1])}</b>
+    <small>${esc(s.people[p.to])} · ${t('Expires', 'Vence')} ${date(p.expires)}</small>
+    <div class="row wrap">
+    ${p.worker === s.actor ? `<button class="btn" data-unshare="${p.ref}">${t('Stop sharing', 'Dejar de compartir')}</button>` : `<button class="btn primary" data-check-ref="${p.ref}">${t('Verify before hiring', 'Verificar antes de contratar')}</button>`}
+    </div></div>`
+    )
+    .join('')}</section>`;
+}
+function bindReferences() {
+  document.querySelectorAll('[data-share]').forEach(
+    (f) =>
+      (f.onsubmit = (e) => {
+        e.preventDefault();
+        act({ type: 'proof.share', id: f.dataset.share, to: f.elements.to.value });
+      })
+  );
+  document
+    .querySelectorAll('[data-unshare]')
+    .forEach((b) => (b.onclick = () => act({ type: 'proof.revoke', ref: b.dataset.unshare })));
+  document.querySelectorAll('[data-check-ref]').forEach(
+    (b) =>
+      (b.onclick = async () => {
+        const ref = b.dataset.checkRef;
+        try {
+          const latest = await request('/read');
+          const p = latest.references.find((x) => x.ref === ref);
+          const r = latest.receipts.find((r) => r.ref === ref && r.type === 'proof.share');
+          if (
+            !p ||
+            p.revoked ||
+            p.expires <= Date.now() ||
+            !r ||
+            r.subject !== s.actor ||
+            r.actor !== p.worker ||
+            p.to !== s.actor ||
+            r.time > Date.now() ||
+            p.expires !== r.time + 604800000 ||
+            !(await verify(r)) ||
+            !b.isConnected
+          )
+            throw Error();
+          show(`<section class="stack"><h2>${t('Reference verified', 'Referencia verificada')}</h2>
+      <p>${esc(s.people[p.worker])} · ${esc(ref.split('.')[1])}</p>
+      <small>${t('Local practice record. Check sharing status again before relying on a copy.', 'Registro de práctica local. Revisa el estado antes de usar una copia.')}</small>
+      <button class="btn primary" data-rehire="${p.worker}">${t('Offer private work', 'Ofrecer trabajo privado')}</button>
+      <button class="btn" data-receipt="${r.version}">${t('Open signed reference', 'Ver referencia firmada')}</button></section>`);
+        } catch {
+          toast(t('Unavailable or withdrawn', 'No disponible o retirada'));
+        }
+      })
+  );
+}
 function wallet() {
   return `<section class="stack"><h1>${t('Wallet', 'Billetera')}</h1>
     <div class="panel stack"><div class="spread totals">${[
@@ -523,6 +744,7 @@ function wallet() {
       .join('')}</div>
     <div class="row wrap">${button('reserve', t('Set aside', 'Ahorrar'), 'piggy-bank', 'btn primary')}${s.me.savings ? button('withdraw', t('Move back', 'Devolver'), 'undo-2') : ''}<button class="btn" data-route="merchant">${icon('qr-code')} ${t('Pay or request', 'Pagar o cobrar')}</button></div>
     <small>${t('Practice balances only. No deposits, cash-outs or fees.', 'Solo simulación. Sin depósitos, retiros ni comisiones.')}</small></div>
+    ${workReferences()}
     <h2>${t('Signed receipts', 'Recibos firmados')}</h2>
     <div class="panel">${
       receipts()
@@ -555,18 +777,24 @@ async function verify(r) {
 async function receipt(version) {
   const r = s.receipts.find((x) => x.version === version);
   if (!r) return;
+  const session = grant;
   const valid = await verify(r);
+  if (!grant || session !== grant) return;
+  const gift = r.type === 'event.accept';
+  const ref = gift ? r.ref.replace(/-gift-\d+$/, '') : r.ref;
   const eligible =
     valid &&
-    r.subject === s.actor &&
+    (gift ? r.actor === s.actor : r.subject === s.actor) &&
     (r.type === 'gig.approve' ||
-      (r.type === 'event.buy' &&
+      ((r.type === 'event.buy' || gift) &&
         s.events.some(
           (e) =>
             e.status === 'open' &&
             e.passes.some(
               (p) =>
-                p.id === r.ref &&
+                p.id === ref &&
+                p.holder === s.actor &&
+                (!p.offer || Date.now() >= p.offer.expires) &&
                 p.status !== 'refunded' &&
                 (p.status === 'used' || Date.now() < e.starts + 14400000)
             )
@@ -594,7 +822,7 @@ async function receipt(version) {
       try {
         const value = await request('/attest', { version });
         out.textContent =
-          t('Temporary ERC-721 · ', 'ERC-721 temporal · ') +
+          t('Local ERC-721 · ', 'ERC-721 local · ') +
           (value.status === 'issued' ? t('issued', 'emitido') : t('used', 'usado')) +
           ' · ' +
           value.tokenId;
@@ -639,6 +867,10 @@ document.addEventListener('click', async (e) => {
     e.preventDefault();
     return go(d.route);
   }
+  if (d.rehire) {
+    close();
+    return startDeal(ctx(), d.rehire);
+  }
   if (d.gig) return showGig(d.gig);
   if (d.save) return act({ type: 'gig.save', id: d.save });
   if (d.tab) {
@@ -647,7 +879,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (d.receipt) return receipt(Number(d.receipt));
-  if (d.action?.startsWith('switch-')) {
+  if (!independent && d.action?.startsWith('switch-')) {
     const id = d.action.slice(7),
       gig = activeGig;
     if (gig) route = 'work';
@@ -666,8 +898,15 @@ document.addEventListener('click', async (e) => {
       sessionStorage.alerts = String(alerts);
       render();
       break;
+    case 'logout':
+      if (independent && !busy) {
+        busy = true;
+        await request('/revoke').catch(() => {});
+        signOut();
+      }
+      break;
     case 'roles':
-      roles();
+      if (!independent) roles();
       break;
     case 'reserve':
       reserve(false);
@@ -686,7 +925,19 @@ setInterval(async () => {
     busy ||
     sheet.open ||
     document.hidden ||
-    !['feed', 'games', 'work'].includes(route) ||
+    ![
+      'feed',
+      'games',
+      'work',
+      'deals',
+      'machines',
+      'crew',
+      'assets',
+      'wallet',
+      'groups',
+      'merchant',
+      'events',
+    ].includes(route) ||
     document.activeElement.matches('input,textarea,select')
   )
     return;
@@ -699,6 +950,9 @@ setInterval(async () => {
       next.gigs.some(
         (g) =>
           g.status === 'open' &&
+          g.owner !== s.actor &&
+          g.expires > Date.now() &&
+          s.actor !== 'sam' &&
           g.miles !== null &&
           g.miles <= [1, 3, 5, 10, 500][radius] &&
           !s.gigs.some((old) => old.id === g.id && old.status === 'open')
@@ -708,9 +962,23 @@ setInterval(async () => {
     s = next;
     render();
   } catch (e) {
-    if (e.status === 401) err(e);
+    if (s === prior && e.status === 401) err(e);
   }
-}, 5000);
-selectRole(
-  Object.hasOwn({ maya: 1, lea: 1, nico: 1, sam: 1 }, sessionStorage.role) ? sessionStorage.role : 'maya'
-);
+}, 1600);
+async function boot() {
+  const mode = (await (await fetch('/mode')).json()).mode;
+  independent = mode !== 'tutorial';
+  if (independent) login();
+  else
+    selectRole(
+      Object.hasOwn({ maya: 1, lea: 1, nico: 1, sam: 1 }, sessionStorage.role)
+        ? sessionStorage.role
+        : 'maya'
+    );
+}
+boot().catch(() => {
+  app.textContent = t(
+    'Unable to connect. Reload to retry.',
+    'No se pudo conectar. Vuelve a cargar.'
+  );
+});
