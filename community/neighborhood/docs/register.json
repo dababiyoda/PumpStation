@@ -1,0 +1,72 @@
+{
+ "schema": "pumpstation.register/1",
+ "note": "Requirements are paraphrased. Section numbers refer to the private build brief. A status here is a claim; npm run neighborhood:verify checks it.",
+ "rows": [
+  {
+   "id": "BASE.multi-user",
+   "requirement": "One funded job finished by separate worker, poster and reviewer accounts on separate clients",
+   "section": "1, 9",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/core/engine.mjs",
+   "test": {
+    "file": "community/neighborhood/test/second-proof.test.mjs",
+    "name": "a worker, a poster and a reviewer finish a funded job from separate clients"
+   }
+  },
+  {
+   "id": "BASE.browsers",
+   "requirement": "The same job, disputed and settled, in three separate browsers with a passkey and a Spanish reader",
+   "section": "1, 9",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/web/app.js",
+   "test": {
+    "file": "community/neighborhood/test/browser/second-proof.browser.mjs",
+    "name": "three people on three browsers post, finish, dispute and settle one funded job"
+   }
+  },
+  {
+   "id": "BASE.review",
+   "requirement": "A reviewer who knows neither side decides; an appeal goes to someone else",
+   "section": "4",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/core/agreement.mjs",
+   "test": {
+    "file": "community/neighborhood/test/second-proof.test.mjs",
+    "name": "a reviewer who knows neither side decides a dispute, and an appeal goes to someone else"
+   }
+  },
+  {
+   "id": "BASE.device",
+   "requirement": "A stolen session cannot act without the enrolled device",
+   "section": "4",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/core/identity.mjs",
+   "test": {
+    "file": "community/neighborhood/test/second-proof.test.mjs",
+    "name": "a stolen session token cannot act without the enrolled device"
+   }
+  },
+  {
+   "id": "BASE.deadlines",
+   "requirement": "A deadline has one outcome whether the person or the clock arrives first",
+   "section": "1",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/core/engine.mjs",
+   "test": {
+    "file": "community/neighborhood/test/second-proof.test.mjs",
+    "name": "the finish, review and offer deadlines give one outcome whichever side arrives first"
+   }
+  },
+  {
+   "id": "BASE.restart",
+   "requirement": "A restart loses nothing and the log shows nothing was rewritten",
+   "section": "4",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/core/log.mjs",
+   "test": {
+    "file": "community/neighborhood/test/second-proof.test.mjs",
+    "name": "everything survives a restart, and the log proves nothing was rewritten"
+   }
+  }
+ ]
+}
