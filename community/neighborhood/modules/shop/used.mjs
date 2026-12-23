@@ -5,7 +5,7 @@ import { P } from '../../core/identity.mjs';
 import { settle } from '../../core/settle.mjs';
 import { when } from '../../core/shared.mjs';
 import { DAY, HOUR, id, need } from '../../core/util.mjs';
-import { PLACE, begin, deal, paidTo, priceDigest, tellBuyer, usd } from './base.mjs';
+import { PLACE, begin, deal, endEs, paidTo, priceDigest, tellBuyer, usd } from './base.mjs';
 
 /**
  * One person selling something they own to another. The buyer's money waits until they have the thing in
@@ -219,7 +219,7 @@ export const commands = {
       ctx.untimer(a.id);
       ctx.timer(a.id, 'agreement.review', by);
       set(ctx, d, { state: 'handed' });
-      tellBuyer(ctx, d.buyer, a.id, `The seller says you have ${u.title}. Say yes, or say what is wrong, before ${when(by)}.`, `Quien vende dice que ya tienes ${u.title}. Confirma o di qué está mal antes de ${when(by, 'es')}.`);
+      tellBuyer(ctx, d.buyer, a.id, `The seller says you have ${u.title}. Say yes, or say what is wrong, before ${when(by)}.`, `Quien vende dice que ya tienes ${u.title}. Confirma o di qué está mal antes de ${endEs(by)}.`);
       return { deal: a.id, answerBy: by };
     },
   },

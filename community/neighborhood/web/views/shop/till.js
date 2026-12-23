@@ -1,5 +1,5 @@
 import { act, btn, confirm, empty, field, form, go, h, icon, link, money, page, refresh, section, state, t, tag, toast, until, view, when } from '../../kit.js';
-import { bill, choose, lines, local, qr, qty, say, share, url } from './bits.js';
+import { bill, choose, common, lines, local, qr, qty, say, share, tab, url } from './bits.js';
 
 /**
  * The seller's side of paying at the counter. There is no card reader: this page stands in for one and says so.
@@ -19,7 +19,7 @@ export async function till(d, query, id) {
   const { charges } = await view('shop.charges', {}, d.id);
   const sellable = d.items.filter((i) => i.open);
   const mode = ['items', 'open'].includes(query.by) && (query.by === 'open' || sellable.length) ? query.by : 'amount';
-  const tab = (m, label) => h('a.chip', { href: `#${at(d)}${m === 'amount' ? '' : '?by=' + m}`, 'aria-current': mode === m && 'page' }, label);
+  const by = (m, label) => tab(label, at(d) + (m === 'amount' ? '' : '?by=' + m), mode === m);
   const cart = [];
   const chosen = h('div', { 'aria-live': 'polite' });
   const draw = () => {
@@ -49,7 +49,7 @@ export async function till(d, query, id) {
       h(
         'details',
         h('summary', t('Tax, discount, one person, time limit', 'Impuesto, descuento, una persona, tiempo')),
-        mode === 'amount' ? h('div.two', field('tax', d.taxLabel, { type: 'money', hint: t('Shown as its own line, added to the amount. You enter it.', 'Se muestra aparte y se suma al monto. Lo escribes tú.') }), field('off', t('Discount', 'Descuento'), { type: 'money' }), field('offName', t('Name of the discount', 'Nombre del descuento'), { maxlength: 40 })) : '',
+        mode === 'amount' ? h('div.two', field('tax', common(d.taxLabel), { type: 'money', hint: t('Shown as its own line, added to the amount. You enter it.', 'Se muestra aparte y se suma al monto. Lo escribes tú.') }), field('off', t('Discount', 'Descuento'), { type: 'money' }), field('offName', t('Name of the discount', 'Nombre del descuento'), { maxlength: 40 })) : '',
         field('to', t('Only this person can pay it', 'Solo esta persona puede pagarlo'), { autocapitalize: 'none', placeholder: '@username', hint: t('Leave it empty and the first person who confirms pays it.', 'Si lo dejas vacío, lo paga la primera persona que confirme.') }),
         field('minutes', t('Good for', 'Sirve por'), { options: [2, 5, 10, 30, 60].map((m) => [m, t(`${m} minutes`, `${m} minutos`)]), value: 10, 'data-int': 1 })
       ),
@@ -68,9 +68,9 @@ export async function till(d, query, id) {
   return page(
     t('Take a payment', 'Cobrar'),
     h('p.shop-back', link(d.name, `counter/${d.id}`, { ic: 'arrow-left' })),
-    h('div.chips', tab('amount', t('Type an amount', 'Escribir monto')), sellable.length ? tab('items', t('Choose items', 'Elegir productos')) : '', tab('open', t('They type it', 'Lo escribe quien paga'))),
+    h('div.chips', by('amount', t('Amount', 'Monto')), sellable.length ? by('items', t('Items', 'Productos')) : '', by('open', t('They type it', 'Lo escribe quien paga'))),
     ask,
-    d.shift ? '' : h('p.muted', t('Your shift is not open. You can still charge, but it will not be counted in a drawer.', 'Tu turno no está abierto. Puedes cobrar, pero no se contará en una caja.'), ' ', link(t('Open it', 'Abrirlo'), `counter/${d.id}/drawer`)),
+    d.shift ? '' : h('div', h('p.muted', t('Your shift is not open. You can still charge, but it will not be counted in a drawer.', 'Tu turno no está abierto. Puedes cobrar, pero no se contará en una caja.')), link(t('Open my shift', 'Abrir mi turno'), `counter/${d.id}/drawer`)),
     charges.length ? section(t('Your last ones', 'Tus últimos cobros'), h('div.list', charges.map((c) => h('a.item', { href: c.sale ? `#counter/${d.id}/sales/${c.sale}` : '#' + at(d, c.id) }, h('span', c.reason, h('small', when(c.at))), c.paid ? h('b.num', money(c.paid)) : '', tag(...STATE()[c.state]))))) : ''
   );
 }
@@ -107,7 +107,7 @@ async function waiting(d, id) {
     const paid = c.state === 'paid';
     return page(
       paid ? t('Paid', 'Pagado') : STATE()[c.state][0],
-      paid ? h('div.pay.shop-paid', { role: 'status' }, icon('circle-check'), h('b', money(c.paid)), h('span', t(`From ${c.paidBy}`, `De ${c.paidBy}`)), h('small', c.reason)) : empty('clock', t('Nobody was charged', 'No se cobró a nadie'), c.reason),
+      paid ? h('div.pay.shop-paid', { role: 'status' }, icon('circle-check'), h('b', money(c.paid)), h('span', t(`From ${c.paidBy}`, `De ${c.paidBy}`)), h('small', c.reason), c.tip ? h('small', t(`${money(c.tip)} of it is a tip and is not a sale.`, `${money(c.tip)} es propina y no cuenta como venta.`)) : '') : empty('clock', t('Nobody was charged', 'No se cobró a nadie'), c.reason),
       again,
       paid ? link(t('Receipt and refunds', 'Recibo y devoluciones'), `counter/${d.id}/sales/${c.sale}`, { ic: 'receipt-text' }) : '',
       simulated

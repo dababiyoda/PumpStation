@@ -2,7 +2,7 @@ import { FEED } from '../../core/feed.mjs';
 import { A, terms } from '../../core/agreement.mjs';
 import { E, I, O, S } from '../../core/fields.mjs';
 import { P } from '../../core/identity.mjs';
-import { apportion, money } from '../../core/shared.mjs';
+import { apportion, money, when } from '../../core/shared.mjs';
 import { digest, id, need, sha } from '../../core/util.mjs';
 
 /** What every part of the shop shares: who may do what, the shop's own calendar, stock and prices. */
@@ -181,6 +181,8 @@ export function price(ctx, shop, f, who) {
   return { lines, subtotal, discounts, tax, taxLabel: shop.taxLabel, goods };
 }
 export const priceDigest = (kind, x) => digest(`ps.shop.${kind}.v1`, x);
+/** A Spanish time at the end of a sentence. "p. m." already ends in a point, so the sentence adds the only one. */
+export const endEs = (at, tz) => when(at, 'es', tz).replace(/\.$/, '');
 export const usd = (n) => [money(n), money(n, 'USD', 'es')];
 export const PLACE = O({ lat: I(-90_000_000, 90_000_000), lon: I(-180_000_000, 180_000_000) });
 

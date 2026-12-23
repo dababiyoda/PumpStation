@@ -1,6 +1,6 @@
 import { act, btn, confirm, empty, facts, field, form, go, h, icon, link, money, page, photo, refresh, section, sheet, state, t, tag, toast, until, view, when, who } from '../../kit.js';
 import { placeOf } from '../create.js';
-import { areaField, askWhy, photoButton, photoField, picture, say, share, steps, url } from './bits.js';
+import { areaField, askWhy, endAt, photoButton, photoField, picture, say, share, steps, url } from './bits.js';
 
 /** Between two people: something used that changes hands once, and something lent that has to come back. */
 const CONDITION = () => ({ new: t('New', 'Nuevo'), 'like-new': t('Like new', 'Como nuevo'), good: t('Good', 'Bueno'), worn: t('Worn', 'Usado'), parts: t('For parts', 'Para piezas') });
@@ -99,9 +99,9 @@ async function trade({ id }) {
     await send('used.answer', { yes, digest: d.digest });
   };
   const note = {
-    offered: buying ? t(`${them} has until ${when(d.at + DAY)} to answer.`, `${them} tiene hasta ${when(d.at + DAY)} para responder.`) : t(`They offer ${money(d.amount)}. You asked ${money(d.asking)}. Answer before ${when(d.at + DAY)}.`, `Ofrece ${money(d.amount)}. Pediste ${money(d.asking)}. Responde antes de ${when(d.at + DAY)}.`),
-    agreed: t(`Meet before ${when(d.meet_by)}. If nobody says it changed hands by ${when(d.meet_by + DAY)}, the money goes back.`, `Véanse antes de ${when(d.meet_by)}. Si nadie dice que se entregó antes de ${when(d.meet_by + DAY)}, el dinero vuelve.`),
-    handed: buying ? t(`${them} says you have it. Answer before ${when(d.answerBy)}. After that an independent person decides.`, `${them} dice que ya lo tienes. Responde antes de ${when(d.answerBy)}. Después decide una persona independiente.`) : t(`Waiting for ${them} until ${when(d.answerBy)}. After that an independent person decides.`, `Esperando a ${them} hasta ${when(d.answerBy)}. Después decide una persona independiente.`),
+    offered: buying ? t(`${them} has until ${when(d.at + DAY)} to answer.`, `${them} tiene hasta ${when(d.at + DAY)} para responder.`) : t(`They offer ${money(d.amount)}. You asked ${money(d.asking)}. Answer before ${endAt(d.at + DAY)}.`, `Ofrece ${money(d.amount)}. Pediste ${money(d.asking)}. Responde antes de ${endAt(d.at + DAY)}.`),
+    agreed: t(`Meet before ${endAt(d.meet_by)}. If nobody says it changed hands by ${when(d.meet_by + DAY)}, the money goes back.`, `Véanse antes de ${endAt(d.meet_by)}. Si nadie dice que se entregó antes de ${when(d.meet_by + DAY)}, el dinero vuelve.`),
+    handed: buying ? t(`${them} says you have it. Answer before ${endAt(d.answerBy)}. After that an independent person decides.`, `${them} dice que ya lo tienes. Responde antes de ${endAt(d.answerBy)}. Después decide una persona independiente.`) : t(`Waiting for ${them} until ${endAt(d.answerBy)}. After that an independent person decides.`, `Esperando a ${them} hasta ${endAt(d.answerBy)}. Después decide una persona independiente.`),
     done: when(d.ended_at),
     returned: d.why ? `“${d.why}”` : when(d.ended_at),
   }[d.state];
@@ -175,15 +175,15 @@ async function rent({ id }) {
   const [a, b] = [from, to].map((x) => x.querySelector('input'));
   let q = null;
   const book = btn(t('Choose your days', 'Elige tus días'), async () => {
+    if (!q) return cal.querySelector('button:not(:disabled)')?.focus();
     if (!signed()) return enter();
     const r2 = await act('rent.book', { item: id, from: q.at[0], to: q.at[1], digest: q.digest }).catch((e) => (['STALE', 'BOOKED'].includes(e.code) && ask(), Promise.reject(e)));
     state.dirty = false;
     go('booking/' + r2.booking);
-  }, { kind: 'primary wide', disabled: true });
+  }, { kind: 'primary wide' });
   const label = (x) => (book.querySelector('span').textContent = x);
   const ask = async () => {
     q = null;
-    book.disabled = true;
     label(t('Choose your days', 'Elige tus días'));
     if (!a.value || !b.value) return total.replaceChildren();
     const at = [a, b].map((x) => new Date(x.value).getTime());
@@ -197,9 +197,8 @@ async function rent({ id }) {
     const row = (k, x, cls = '') => h('div', { class: cls }, h('dt', k), h('dd.num', x));
     total.replaceChildren(
       h('dl.shop-bill', row(r.per === 'hour' ? t(`${n.units} × ${money(n.each)} an hour`, `${n.units} × ${money(n.each)} por hora`) : t(`${n.units} × ${money(n.each)} a day`, `${n.units} × ${money(n.each)} por día`), money(n.price)), n.deposit ? row(t('Deposit, comes back to you', 'Depósito, vuelve a ti'), money(n.deposit)) : '', row(t('Set aside now', 'Se aparta ahora'), money(n.total), 'sum')),
-      h('ul.plain.muted', [t(`Cancel free until ${when(n.freeUntil)}. After that it costs ${money(n.cancelPays)}.`, `Cancela gratis hasta ${when(n.freeUntil)}. Después cuesta ${money(n.cancelPays)}.`), n.lateFee ? t(`Late: ${money(n.lateFee)} for each ${r.per} started, only from the deposit.`, `Tarde: ${money(n.lateFee)} por cada ${r.per === 'hour' ? 'hora empezada' : 'día empezado'}, solo del depósito.`) : '', n.deposit ? t('The deposit comes back by itself 48 hours after you return it, unless the owner shows damage. Then you can answer.', 'El depósito vuelve solo 48 horas después de devolverlo, a menos que se muestre un daño. Entonces puedes responder.') : ''].filter(Boolean).map((x) => h('li', x)))
+      h('ul.plain.muted', [t(`Cancel free until ${endAt(n.freeUntil)}. After that it costs ${money(n.cancelPays)}.`, `Cancela gratis hasta ${endAt(n.freeUntil)}. Después cuesta ${money(n.cancelPays)}.`), n.lateFee ? t(`Late: ${money(n.lateFee)} for each ${r.per} started, only from the deposit.`, `Tarde: ${money(n.lateFee)} por cada ${r.per === 'hour' ? 'hora empezada' : 'día empezado'}, solo del depósito.`) : '', n.deposit ? t('The deposit comes back by itself 48 hours after you return it, unless the owner shows damage. Then you can answer.', 'El depósito vuelve solo 48 horas después de devolverlo, a menos que se muestre un daño. Entonces puedes responder.') : ''].filter(Boolean).map((x) => h('li', x)))
     );
-    book.disabled = false;
     label(t(`Set aside ${money(n.total)} and book`, `Apartar ${money(n.total)} y reservar`));
   };
   const mark = ([x, y]) => cal.querySelectorAll('button').forEach((c) => c.setAttribute('aria-pressed', String(Number(c.dataset.at) >= start(x) && Number(c.dataset.at) <= start(y - 1))));
@@ -266,7 +265,7 @@ async function booking({ id }) {
   };
   const cancel = async () => {
     const pays = b.cancelNow;
-    if (!(await confirm(t('Cancel this booking?', '¿Cancelar esta reserva?'), pays ? [t(`Free cancelling ended ${when(b.free_until)}. ${them} keeps ${money(pays)}, as shown when you booked.`, `La cancelación gratis terminó ${when(b.free_until)}. ${them} se queda con ${money(pays)}, como se indicó al reservar.`), t(`${money(b.price + b.deposit - pays)} comes back to you.`, `Vuelven a ti ${money(b.price + b.deposit - pays)}.`)] : t(`All ${money(b.price + b.deposit)} goes back to ${me ? 'you' : them}.`, `Los ${money(b.price + b.deposit)} vuelven a ${me ? 'ti' : them}.`), t('Cancel it', 'Cancelarla'), { kind: 'danger' }))) return;
+    if (!(await confirm(t('Cancel this booking?', '¿Cancelar esta reserva?'), pays ? [t(`Free cancelling ended ${endAt(b.free_until)}. ${them} keeps ${money(pays)}, as shown when you booked.`, `La cancelación gratis terminó ${endAt(b.free_until)}. ${them} se queda con ${money(pays)}, como se indicó al reservar.`), t(`${money(b.price + b.deposit - pays)} comes back to you.`, `Vuelven a ti ${money(b.price + b.deposit - pays)}.`)] : t(`All ${money(b.price + b.deposit)} goes back to ${me ? 'you' : them}.`, `Los ${money(b.price + b.deposit)} vuelven a ${me ? 'ti' : them}.`), t('Cancel it', 'Cancelarla'), { kind: 'danger' }))) return;
     await act('rent.cancel', { booking: id, pays }).finally(refresh);
   };
   const agree = async () => (await confirm(t(`Give up ${money(b.claim)} of your deposit?`, `¿Ceder ${money(b.claim)} de tu depósito?`), t(`${money(b.claim)} goes to ${them} now and this ends.`, `${money(b.claim)} van ahora a ${them} y esto termina.`), t(`Yes, ${money(b.claim)}`, `Sí, ${money(b.claim)}`))) && act('rent.agree', { booking: id, amount: b.claim }).finally(refresh);
@@ -283,9 +282,9 @@ async function booking({ id }) {
   const wrong = () => askWhy(t('Ask an independent person', 'Pedir ayuda independiente'), t('What happened?', '¿Qué pasó?'), t('Send for review', 'Enviar a revisión'), (reason) => act('agreement.dispute', { agreement: b.state === 'booked' ? b.rental_id : agreement, reason }));
   const early = b.now < b.from_at - DAY;
   const text = {
-    booked: b.handed ? (me ? t(`${them} says you have it. Answer before ${when(b.answerBy)}.`, `${them} dice que ya lo tienes. Responde antes de ${when(b.answerBy)}.`) : t(`Waiting for ${them} until ${when(b.answerBy)}.`, `Esperando a ${them} hasta ${when(b.answerBy)}.`)) : t(`Starts ${when(b.from_at)}`, `Empieza ${when(b.from_at)}`),
-    out: b.back_at ? (b.freeAt ? t(`Said to be back ${when(b.back_at)}. Without a claim, the deposit returns ${when(b.freeAt)}.`, `Se devolvió ${when(b.back_at)}. Sin reclamo, el depósito vuelve ${when(b.freeAt)}.`) : '') : b.now > b.to_at ? t(`Was due back ${when(b.to_at)}`, `Debía volver ${when(b.to_at)}`) : t(`Due back ${when(b.to_at)}`, `Debe volver ${when(b.to_at)}`),
-    claimed: b.answerBy ? t(`Answer before ${when(b.answerBy)}. Silence goes to an independent person, not to the owner.`, `Hay hasta ${when(b.answerBy)} para responder. El silencio va a una persona independiente, no a quien lo alquila.`) : '',
+    booked: b.handed ? (me ? t(`${them} says you have it. Answer before ${endAt(b.answerBy)}.`, `${them} dice que ya lo tienes. Responde antes de ${endAt(b.answerBy)}.`) : t(`Waiting for ${them} until ${endAt(b.answerBy)}.`, `Esperando a ${them} hasta ${endAt(b.answerBy)}.`)) : t(`Starts ${when(b.from_at)}`, `Empieza ${when(b.from_at)}`),
+    out: b.back_at ? (b.freeAt ? t(`Said to be back ${endAt(b.back_at)}. Without a claim, the deposit returns ${endAt(b.freeAt)}.`, `Se devolvió ${endAt(b.back_at)}. Sin reclamo, el depósito vuelve ${endAt(b.freeAt)}.`) : '') : b.now > b.to_at ? t(`Was due back ${when(b.to_at)}`, `Debía volver ${when(b.to_at)}`) : t(`Due back ${when(b.to_at)}`, `Debe volver ${when(b.to_at)}`),
+    claimed: b.answerBy ? t(`Answer before ${endAt(b.answerBy)}. Silence goes to an independent person, not to the owner.`, `Hay hasta ${when(b.answerBy)} para responder. El silencio va a una persona independiente, no a quien lo alquila.`) : '',
   }[b.state];
   const live = !b.ended_at && !b.review;
   const photos = (e) => {
@@ -303,7 +302,7 @@ async function booking({ id }) {
     live
       ? h('div.dock', b.state === 'booked' && me && !early ? btn(t('I have it', 'Ya lo tengo'), got, { kind: 'primary wide', ic: 'package-check' }) : '', b.state === 'out' && me && !b.back_at ? btn(t('I gave it back', 'Ya lo devolví'), returned, { kind: 'primary wide', ic: 'rotate-ccw' }) : '', b.state === 'out' && !me ? [btn(t('It is back and fine', 'Volvió y está bien'), fine, { kind: 'primary wide', ic: 'check' }), b.heldDeposit ? btn(t('Something is wrong with it', 'Algo le pasó'), claim) : ''] : '', b.state === 'claimed' && me && b.answerBy ? [btn(t(`Agree to ${money(b.claim)}`, `Aceptar ${money(b.claim)}`), agree, { kind: 'primary' }), btn(t('I do not agree', 'No estoy de acuerdo'), object)] : '')
       : '',
-    live ? steps([[t('Booked', 'Reservado'), b.at], [t('Picked up', 'Recogido'), b.out_at], [t('Returned', 'Devuelto'), b.back_at], [b.deposit ? t('Deposit back', 'Depósito devuelto') : t('Finished', 'Terminado')]], b.state === 'booked' ? 1 : b.state === 'out' && !b.back_at ? 2 : 3) : '',
+    live ? steps([[t('Booked', 'Reservado'), b.at], [t('Picked up', 'Recogido'), b.out_at], [t('Returned', 'Devuelto'), b.back_at], [b.deposit ? t('Deposit back', 'Depósito devuelto') : t('Finished', 'Terminado')]], b.state === 'booked' ? 0 : b.back_at || b.state === 'claimed' ? 2 : 1) : '',
     section(t('Times and place', 'Fechas y lugar'), facts([[t('From', 'Desde'), when(b.from_at)], [t('Until', 'Hasta'), when(b.to_at)], b.spot ? [t('Collect at', 'Se recoge en'), b.spot] : null, b.late_fee ? [t('If late', 'Si llega tarde'), t(`${money(b.late_fee)} for each ${b.per} started`, `${money(b.late_fee)} por cada ${b.per === 'hour' ? 'hora empezada' : 'día empezado'}`)] : null])),
     section(t('What it looked like', 'Cómo estaba'), b.condition.length ? [['pickup', t('At pickup', 'Al recogerlo')], ['return', t('At return', 'Al devolverlo')]].map(([m, name]) => (b.condition.some((e) => e.moment === m) ? [h('h3', name), h('ul.evidence', b.condition.filter((e) => e.moment === m).map(photos))] : '')) : h('p.muted', t('Write it down together before it changes hands. It protects both of you.', 'Anótenlo juntos antes de entregarlo. Protege a ambas partes.')), live && ['booked', 'out'].includes(b.state) ? h('div.actions', btn(t('Add a note or photo', 'Agregar nota o foto'), () => record(t('What does it look like?', '¿Cómo está?'), t('Note every mark', 'Anota cada marca'), t('Save', 'Guardar'), 'rent.note', { extra: () => ({ moment: b.state === 'booked' ? 'pickup' : 'return' }) }), { ic: 'camera', kind: 'small' })) : ''),
     live ? h('div.actions.menu', b.state === 'booked' && !b.handed && btn(t('Cancel', 'Cancelar'), cancel, { ic: 'x' }), b.state === 'booked' && !me && !b.handed && !early && btn(t('They already have it', 'Ya lo tiene'), gave, { ic: 'package-check' }), ['booked', 'out'].includes(b.state) && btn(t('Something is wrong', 'Algo está mal'), wrong, { ic: 'life-buoy' })) : '',

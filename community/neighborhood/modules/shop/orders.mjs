@@ -5,7 +5,7 @@ import { P, eligible } from '../../core/identity.mjs';
 import { settle } from '../../core/settle.mjs';
 import { when } from '../../core/shared.mjs';
 import { DAY, HOUR, MIN, need, sha } from '../../core/util.mjs';
-import { SHOP, acting, dayOf, begin, deal, items, lineText, lineValue, notYours, openNow, paidTo, price, priceDigest, priced, member, seeing, stock, stranger, tellBuyer, tipTaker, tippable, usd } from './base.mjs';
+import { SHOP, acting, begin, dayOf, deal, endEs, items, lineText, lineValue, member, notYours, openNow, paidTo, price, priceDigest, priced, seeing, stock, stranger, tellBuyer, tipTaker, tippable, usd } from './base.mjs';
 import { record, saleOf } from './sales.mjs';
 
 /**
@@ -128,7 +128,7 @@ export const commands = {
       ctx.db.run("INSERT INTO shop_orders(id,shop,buyer,day,number,state,lines,discounts,tax_label,tip,tip_to,keep,note,placed_at,accept_by) VALUES(?,?,?,?,?,'placed',?,?,?,?,?,?,?,?,?)", a.id, shop.org, ctx.actor, day, number, JSON.stringify(q.lines), JSON.stringify(q.discounts), shop.taxLabel, q.tip, q.tipTo, q.keep, f.note, ctx.now, by);
       for (const l of q.lines) if (l.counted) stock(ctx, l.item, { held: l.qty, why: 'order', ref: a.id });
       ctx.timer(a.id, 'shop.unanswered', by);
-      SHOP.tell(ctx, shop.org, 'sell', `New order ${number}: ${usd(q.goods)[0]}. Answer before ${when(by, 'en', shop.tz)}.`, `Pedido nuevo ${number}: ${usd(q.goods)[1]}. Responde antes de ${when(by, 'es', shop.tz)}.`);
+      SHOP.tell(ctx, shop.org, 'sell', `New order ${number}: ${usd(q.goods)[0]}. Answer before ${when(by, 'en', shop.tz)}.`, `Pedido nuevo ${number}: ${usd(q.goods)[1]}. Responde antes de ${endEs(by, shop.tz)}.`);
       return { order: a.id, number, held: q.total, acceptBy: by };
     },
   },
@@ -146,7 +146,7 @@ export const commands = {
       ctx.untimer(a.id);
       ctx.timer(a.id, 'shop.uncollected', by);
       save(ctx, o, { state: 'accepted', by: ctx.person, accepted_at: ctx.now, ready_by: readyBy, collect_by: by });
-      tellBuyer(ctx, o.buyer, a.id, `Order ${o.number} accepted. Ready about ${when(readyBy, 'en', shop.tz)}.`, `Pedido ${o.number} aceptado. Listo cerca de ${when(readyBy, 'es', shop.tz)}.`);
+      tellBuyer(ctx, o.buyer, a.id, `Order ${o.number} accepted. Ready about ${when(readyBy, 'en', shop.tz)}.`, `Pedido ${o.number} aceptado. Listo cerca de ${endEs(readyBy, shop.tz)}.`);
       SHOP.touch(ctx, shop.org);
       return { order: o.id, state: 'accepted', readyBy, collectBy: by };
     },
@@ -161,7 +161,7 @@ export const commands = {
       const by = Math.max(o.collect_by, ctx.now + shop.holdMin * MIN);
       save(ctx, o, { state: 'ready', ready_at: ctx.now, collect_by: by });
       ctx.timer(a.id, 'shop.uncollected', by);
-      tellBuyer(ctx, o.buyer, a.id, `Order ${o.number} is ready. Collect it before ${when(by, 'en', shop.tz)}.`, `El pedido ${o.number} está listo. Recógelo antes de ${when(by, 'es', shop.tz)}.`);
+      tellBuyer(ctx, o.buyer, a.id, `Order ${o.number} is ready. Collect it before ${when(by, 'en', shop.tz)}.`, `El pedido ${o.number} está listo. Recógelo antes de ${endEs(by, shop.tz)}.`);
       SHOP.touch(ctx, shop.org);
       return { order: o.id, state: 'ready', collectBy: by };
     },
@@ -341,7 +341,7 @@ export const commands = {
       ctx.untimer(a.id);
       ctx.timer(a.id, 'agreement.review', by);
       save(ctx, o, { state: 'ready', ready_at: o.ready_at ?? ctx.now, handed_by: ctx.person, handed_at: ctx.now });
-      tellBuyer(ctx, o.buyer, a.id, `${SHOP.name(ctx.db, shop.org)} says you have order ${o.number}. Say yes, or say what is wrong, before ${when(by, 'en', shop.tz)}.`, `${SHOP.name(ctx.db, shop.org)} dice que ya tienes el pedido ${o.number}. Confirma o di qué está mal antes de ${when(by, 'es', shop.tz)}.`);
+      tellBuyer(ctx, o.buyer, a.id, `${SHOP.name(ctx.db, shop.org)} says you have order ${o.number}. Say yes, or say what is wrong, before ${when(by, 'en', shop.tz)}.`, `${SHOP.name(ctx.db, shop.org)} dice que ya tienes el pedido ${o.number}. Confirma o di qué está mal antes de ${endEs(by, shop.tz)}.`);
       SHOP.touch(ctx, shop.org);
       return { order: o.id, answerBy: by };
     },

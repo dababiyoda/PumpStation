@@ -1,4 +1,4 @@
-import { h, icon, link, t } from '../kit.js';
+import { go, h, icon, link, t, view } from '../kit.js';
 import { dealExtras } from './deals.js';
 import { opener, self } from './near.js';
 import { routes as buy } from './shop/buy.js';
@@ -28,7 +28,7 @@ dealExtras.push((a) => {
 export default {
   routes: { ...buy, ...counter, ...trade },
   create: [
-    { group: 'trade', icon: 'store', en: 'Open a shop', es: 'Abrir una tienda', hint: ['A cart and one phone, or several locations with staff.', 'Un carrito y un teléfono, o varios locales con personal.'], open: 'counter' },
+    { group: 'trade', icon: 'store', en: 'Open a shop', es: 'Abrir una tienda', hint: ['A cart and one phone, or several locations with staff.', 'Un carrito y un teléfono, o varios locales con personal.'], open: async () => go((await view('shop.yours', {}, null).then((y) => y.shops.length + y.invited.length)) ? 'counter' : 'counter/new') },
     { group: 'trade', icon: 'shopping-bag', en: 'Order from a shop', es: 'Pedir en una tienda', hint: ['Order ahead and collect.', 'Pide antes y recoge.'], open: 'shops' },
     { group: 'trade', icon: 'keyboard', en: 'Pay with a code', es: 'Pagar con un código', hint: ['Six numbers from the seller’s screen.', 'Seis números de la pantalla de quien vende.'], open: 'pay-at' },
     { group: 'trade', icon: 'tag', en: 'Sell something you own', es: 'Vender algo tuyo', hint: ['The buyer looks first. Then you are paid.', 'Quien compra lo ve primero. Luego cobras.'], open: sell },

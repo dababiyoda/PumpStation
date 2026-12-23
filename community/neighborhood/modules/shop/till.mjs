@@ -5,7 +5,7 @@ import { P, eligible, find } from '../../core/identity.mjs';
 import { settle } from '../../core/settle.mjs';
 import { when } from '../../core/shared.mjs';
 import { DAY, MIN, digest, id, need, sha, token } from '../../core/util.mjs';
-import { SHOP, acting, begin, deal, guess, lineText, member, price, priceDigest, seeing, stock, stranger, tellBuyer, tipTaker, tippable, usd } from './base.mjs';
+import { SHOP, acting, begin, deal, endEs, guess, lineText, member, price, priceDigest, seeing, stock, stranger, tellBuyer, tipTaker, tippable, usd } from './base.mjs';
 import { LINES } from './orders.mjs';
 import { record, taxIn } from './sales.mjs';
 
@@ -163,7 +163,7 @@ export const commands = {
       const number = ctx.db.val('SELECT COUNT(*) FROM shop_invoices WHERE shop=?', shop.org) + 1;
       ctx.db.run("INSERT INTO shop_invoices(id,shop,payer,person,number,title,lines,off,tax,tax_label,total,due_at,note,state,at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'open',?)", v, shop.org, to.id, ctx.person, number, f.title, JSON.stringify(f.lines), f.off ? JSON.stringify(f.off) : null, f.tax, shop.taxLabel, total, f.dueAt, f.note, ctx.now);
       ctx.timer(v, 'shop.invoice_due', f.dueAt);
-      tellBuyer(ctx, to.id, v, `${SHOP.name(ctx.db, shop.org)} sent you a bill: ${f.title}, ${usd(total)[0]}. Due ${when(f.dueAt, 'en', shop.tz)}.`, `${SHOP.name(ctx.db, shop.org)} te envió una factura: ${f.title}, ${usd(total)[1]}. Vence ${when(f.dueAt, 'es', shop.tz)}.`);
+      tellBuyer(ctx, to.id, v, `${SHOP.name(ctx.db, shop.org)} sent you a bill: ${f.title}, ${usd(total)[0]}. Due ${when(f.dueAt, 'en', shop.tz)}.`, `${SHOP.name(ctx.db, shop.org)} te envió una factura: ${f.title}, ${usd(total)[1]}. Vence ${endEs(f.dueAt, shop.tz)}.`);
       SHOP.touch(ctx, shop.org);
       return { invoice: v, number, total };
     },
@@ -242,7 +242,7 @@ export const views = {
         forYou: !c.payer || c.payer === ctx.actor || till, named: c.payer && (till || c.payer === ctx.actor) ? P.card(ctx.db, c.payer).name : null,
         bill: b, regular: member(ctx.db, shop, ctx.actor),
         tippable: c.ask.tips ? tippable(ctx.db, shop.org) : [],
-        ...(state === 'paid' && (till || c.paid_by === ctx.actor) && { sale: c.sale, paid: ctx.db.val('SELECT amount+tip FROM shop_sales WHERE id=?', c.sale), paidBy: P.card(ctx.db, c.paid_by).name }),
+        ...(state === 'paid' && (till || c.paid_by === ctx.actor) && { sale: c.sale, ...ctx.db.get('SELECT amount+tip AS paid,tip FROM shop_sales WHERE id=?', c.sale), paidBy: P.card(ctx.db, c.paid_by).name }),
       };
     },
   },

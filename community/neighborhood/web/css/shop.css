@@ -1,4 +1,5 @@
 /* Shops, checkout, used goods and rentals. Uses the shared tokens; adds only what those pages need. */
+.shop-tab[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .shop-back { margin-top: -10px; }
 .shop-pic { display: block; flex: none; width: 60px; height: 60px; border-radius: 12px; overflow: hidden; background: var(--raise); }
 .shop-pic img { width: 100%; height: 100%; object-fit: cover; }
@@ -17,6 +18,8 @@
 .shop-dock { position: sticky; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 3; }
 @media (min-width: 900px) { .shop-dock { bottom: 20px; } }
 
+.shop-go:disabled { background: var(--raise); border-color: var(--line); color: var(--sub); cursor: default; }
+
 /* what makes up a total */
 .shop-bill { display: grid; }
 .shop-bill > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -33,6 +36,7 @@
 .shop-tips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .shop-tips .chip { min-height: 56px; padding: 6px 4px; justify-content: center; text-align: center; white-space: normal; line-height: 1.2; }
 .shop-tips small { display: block; font-weight: 500; }
+.shop-tips [aria-pressed='true'] small { color: inherit; }
 
 /* the code on the counter */
 .shop-code { display: grid; gap: 18px; justify-items: center; text-align: center; }

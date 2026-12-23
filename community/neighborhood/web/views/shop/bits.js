@@ -5,16 +5,24 @@ import { placeField } from '../create.js';
 /** Small pieces every shop screen uses. */
 export const say = (en, es) => (state.lang === 'es' && es ? es : en);
 export const local = (x) => say(x.name, x.es);
+/** Words the setup suggests. A shop that kept them gets both languages; its own words are left alone. */
+const COMMON = { 'Sales tax': 'Impuesto de venta', Food: 'Comida', Drinks: 'Bebidas', Sweets: 'Postres' };
+export const common = (x) => t(x, COMMON[x] ?? x);
 export const mins = (n) => (n % 60 === 0 && n >= 60 ? t(`${n / 60} ${n === 60 ? 'hour' : 'hours'}`, `${n / 60} ${n === 60 ? 'hora' : 'horas'}`) : t(`${n} minutes`, `${n} minutos`));
 export const day = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString(state.lang === 'es' ? 'es-US' : 'en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
 export const KIND = () => ({ order: t('Pickup orders', 'Pedidos para recoger'), checkout: t('At the counter', 'En el mostrador'), invoice: t('Bills', 'Facturas'), kept: t('Kept from orders not collected', 'Retenido de pedidos no recogidos') });
 
-/** Shops and things have to be somewhere, so the remote choice is left out. */
-export const areaField = () => {
+/** Shops and things have to be somewhere, so the remote choice is left out. A shop's spot is public, so its hint says less. */
+export const areaField = (hint) => {
   const f = placeField();
   f.querySelector('[value=remote]').remove();
+  if (hint) f.querySelector('small').textContent = hint;
   return f;
 };
+export const tab = (label, to, on) => h('a.chip.shop-tab', { href: '#' + to, 'aria-current': on && 'page' }, label);
+
+/** A time at the end of a sentence. Spanish writes "p. m.", so the sentence would end in two points. */
+export const endAt = (x) => when(x).replace(/\.$/, '');
 
 /* ---------- pictures ---------- */
 const seen = new Map();
@@ -25,7 +33,7 @@ export function picture(ref, alt, cls = '') {
   seen.get(ref).then((p) => box.append(h('img', { src: `data:${p.mime};base64,${p.data}`, alt })), () => seen.delete(ref));
   return box;
 }
-export function photoButton(ref, as, label = t('Add a photo', 'Agregar foto')) {
+export function photoButton(ref, as, label = t('Add a photo', 'Agregar foto'), done) {
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-label': label, onchange: async (e) => {
     if (!e.target.files[0]) return;
     try {
@@ -33,6 +41,7 @@ export function photoButton(ref, as, label = t('Add a photo', 'Agregar foto')) {
       await act('shop.photo', { ref, mime, data }, { as });
       seen.delete(ref);
       toast(t('Photo saved.', 'Foto guardada.'));
+      done?.();
       refresh();
     } catch (x) {
       toast(say(x.message, x.es), 'bad');
@@ -61,7 +70,7 @@ export function cents(text) {
 const row = (label, n, cls = '') => h('div', { class: cls }, h('dt', label), h('dd.num', n));
 /** Every amount that makes up a total, in the order a person would add them. */
 export const bill = (b, { tipName, more = [] } = {}) =>
-  h('dl.shop-bill', b.discounts?.length || b.tax || b.tip ? row(t('Items', 'Productos'), money(b.subtotal)) : '', (b.discounts ?? []).map((d) => row(local(d), '−' + money(d.amount))), b.tax ? row(b.taxLabel, money(b.tax)) : '', b.tip ? row(tipName ? t(`Tip for ${tipName}`, `Propina para ${tipName}`) : t('Tip', 'Propina'), money(b.tip)) : '', ...more.map(([k, v]) => row(k, v)), row(t('Total', 'Total'), money(b.total), 'sum'));
+  h('dl.shop-bill', b.discounts?.length || b.tax || b.tip ? row(t('Items', 'Productos'), money(b.subtotal)) : '', (b.discounts ?? []).map((d) => row(local(d), '−' + money(d.amount))), b.tax ? row(common(b.taxLabel), money(b.tax)) : '', b.tip ? row(tipName ? t(`Tip for ${tipName}`, `Propina para ${tipName}`) : t('Tip', 'Propina'), money(b.tip)) : '', ...more.map(([k, v]) => row(k, v)), row(t('Total', 'Total'), money(b.total), 'sum'));
 export const lines = (list) =>
   h('ul.shop-lines', list.map((l) => h('li', { class: l.left === 0 ? 'gone' : '' }, h('b.num', `${l.left ?? l.qty} ×`), h('span', local(l), l.options?.length ? h('small', l.options.map((o) => local(o)).join(', ')) : '', l.gone ? h('small', l.left ? t(`${l.gone} not available`, `${l.gone} no disponibles`) : t('Not available. Returned to you.', 'No disponible. Se devolvió.')) : ''), h('span.num', money((l.left ?? l.qty) * l.unit)))));
 

@@ -1,5 +1,5 @@
 import { act, btn, confirm, deviceStore, empty, facts, field, form, go, h, icon, link, money, page, read, refresh, section, sheet, state, t, tag, toast, until, view, when, who } from '../../kit.js';
-import { askWhy, bill, cents, choose, lines, local, mins, picture, qty, say, share, steps, tips, url } from './bits.js';
+import { askWhy, bill, cents, choose, common, endAt, lines, local, mins, picture, qty, say, share, steps, tips, url } from './bits.js';
 
 /** The buyer's side: look, choose, see the exact total, set it aside, collect, and get help afterwards. */
 const clock = (m) => new Date(2000, 0, 2, 0, m).toLocaleTimeString(state.lang === 'es' ? 'es-US' : 'en-US', { hour: 'numeric', minute: '2-digit' });
@@ -20,6 +20,10 @@ async function shops() {
 const cartKey = (shop) => 'cart.' + shop;
 const cartOf = (shop) => JSON.parse(sessionStorage[cartKey(shop)] ?? '[]');
 const keep = (shop, cart) => (sessionStorage[cartKey(shop)] = JSON.stringify(cart));
+/** One cart is one order, however often it is pressed or resent. The server answers a repeat with the first result. */
+const opKey = (shop) => 'cart.op.' + shop;
+const opOf = (shop) => (sessionStorage[opKey(shop)] ??= crypto.randomUUID());
+const emptied = (shop) => (sessionStorage.removeItem(cartKey(shop)), sessionStorage.removeItem(opKey(shop)));
 const count = (cart) => cart.reduce((a, l) => a + l.qty, 0);
 function put(shop, line) {
   const cart = cartOf(shop);
@@ -55,8 +59,8 @@ async function shop({ id }) {
     s.about && h('p', s.about),
     s.works ? h('p.note', icon('store'), h('span', t('You work here.', 'Trabajas aquí.')), link(t('Open the counter', 'Abrir el mostrador'), 'counter/' + s.id)) : '',
     s.discounts.length ? h('ul.plain', s.discounts.map((d) => h('li', icon('percent'), h('b', local(d)), ` · ${d.percent ? `${d.percent}%` : money(d.amount)} ${t('off', 'de descuento')}${d.min ? t(` from ${money(d.min)}`, ` desde ${money(d.min)}`) : ''} · ${t('ends', 'termina')} ${until(d.ends_at)}`))) : '',
-    s.items.length ? sections.map(([name, list]) => section(name || (sections.length > 1 ? t('More', 'Más') : t('Menu', 'Menú')), h('div.list', list.map((i) => menuRow(s, i, taking))))) : empty('utensils', t('Nothing on the menu yet', 'Aún no hay nada en el menú'), ''),
-    s.items.some((i) => i.tax) ? h('p.muted', t(`Prices are before ${s.taxLabel}. You see the full total before you agree.`, `Precios sin ${s.taxLabel}. Verás el total completo antes de aceptar.`)) : '',
+    s.items.length ? sections.map(([name, list]) => section(common(name) || (sections.length > 1 ? t('More', 'Más') : t('Menu', 'Menú')), h('div.list', list.map((i) => menuRow(s, i, taking))))) : empty('utensils', t('Nothing on the menu yet', 'Aún no hay nada en el menú'), ''),
+    s.items.some((i) => i.tax) ? h('p.muted', t(`Prices are before ${common(s.taxLabel)}. You see the full total before you agree.`, `Precios sin ${common(s.taxLabel)}. Verás el total completo antes de aceptar.`)) : '',
     s.hasMemberPrices && state.me?.signedIn ? h('p.note', icon('tag'), h('span', s.regular ? t('You get member prices here. The shop sees how many members it has, not who they are.', 'Tienes precios de miembro aquí. La tienda ve cuántos miembros hay, no quiénes son.') : t('Member prices are free. There are no points, and the shop never sees your name on a list.', 'Los precios de miembro son gratis. No hay puntos y la tienda nunca ve tu nombre en una lista.')), btn(s.regular ? t('Leave', 'Salir') : t('Get member prices', 'Quiero precios de miembro'), async () => (await act('shop.regular', { shop: s.id, on: !s.regular }, { as: null }), refresh()), { kind: 'small' })) : '',
     h('details', h('summary', t('Hours and other locations', 'Horario y otros locales')), s.hours.length ? facts(s.hours.map((x, i) => [i === today ? h('b', DAYS()[i]) : DAYS()[i], hoursText(x)])) : h('p', t('No fixed hours. It is open when it says so at the top.', 'Sin horario fijo. Está abierta cuando lo dice arriba.')), s.places.length ? h('div.list', s.places.map((p) => h('a.item', { href: '#shop/' + p.id }, icon('store'), h('span', p.name, h('small', p.spot))))) : ''),
     h('div.actions', btn(t('Share this menu', 'Compartir este menú'), () => share(s.card.name, url('shop/' + (s.card.handle ?? s.id))), { ic: 'share-2' })),
@@ -67,6 +71,19 @@ async function shop({ id }) {
 /** Everything a person is about to agree to, on one page, with the exact amount on the button. */
 async function cart({ id }) {
   const s = await view('shop.page', { shop: id });
+  const mine = (x) => x.shop === s.id;
+  const waiting = ({ seenAt }) => {
+    const node = page(t('Your order', 'Tu pedido'), h('p.note.bad', { role: 'alert' }, icon('wifi-off'), h('span', t('Your order is on this phone and has not been sent. Nothing is ordered and no money has moved. It goes once, when you are back online.', 'Tu pedido está en este teléfono y no se ha enviado. No hay nada pedido ni se movió dinero. Se envía una sola vez cuando vuelva la conexión.'))), h('p.muted', t('If more than 15 minutes pass, it is not placed and you choose again.', 'Si pasan más de 15 minutos, no se hace y eliges de nuevo.')), link(t('Things you bought', 'Lo que compraste'), 'bought', { ic: 'shopping-bag' }));
+    return onceSent(node, 'shop.order', mine, async () => {
+      const o = (await view('shop.mine')).orders.find((x) => x.shop === s.id && x.placed_at >= seenAt);
+      if (!o) return refresh();
+      emptied(s.id);
+      go('order/' + o.id);
+    });
+  };
+  const held = () => queued('shop.order', mine);
+  const before = await held();
+  if (before) return waiting(before);
   let list = cartOf(s.id).filter((l) => s.items.some((i) => i.id === l.item));
   if (!list.length) return page(t('Your order', 'Tu pedido'), empty('shopping-bag', t('Nothing here yet', 'Aún no hay nada'), t('Choose something from the menu.', 'Elige algo del menú.'), link(t('Back to the menu', 'Volver al menú'), 'shop/' + s.id, { kind: 'primary' })));
   const f = { shop: s.id, lines: list, tip: 0, tipTo: undefined, note: '' };
@@ -77,6 +94,7 @@ async function cart({ id }) {
     try {
       q = await view('shop.quote', { ...f, ...(f.tip ? {} : { tipTo: undefined }) });
     } catch (e) {
+      q = null;
       go2.disabled = true;
       return void total.replaceChildren(h('p.error', { role: 'alert' }, say(e.message, e.es)));
     }
@@ -112,15 +130,28 @@ async function cart({ id }) {
   const rules = h('ul.plain.muted');
   const go2 = btn(t('Order', 'Pedir'), async () => {
     const { note } = read(noteField);
-    // The note is part of what is agreed, so the total is asked for once more with it, then sent as is.
+    const agreed = (x) => x && JSON.stringify([x.lines, x.discounts, x.tax, x.tip, x.total, x.keep]);
+    const seen = agreed(q);
+    // The note is part of what is agreed, so the total is asked for again with it. If anything else moved, the person looks first.
     if ((note ?? '') !== f.note) ((f.note = note ?? ''), await ask());
-    const r = await act('shop.order', { ...f, seenAt: q.seenAt, digest: q.digest }).catch(async (e) => {
+    if (agreed(q) !== seen || !q?.taking) throw Object.assign(new Error('Something changed. Look at the new total, then press again.'), { es: 'Algo cambió. Mira el nuevo total y vuelve a tocar.' });
+    try {
+      const r = await act('shop.order', { ...f, seenAt: q.seenAt, digest: q.digest }, { op: opOf(s.id) });
+      emptied(s.id);
+      state.dirty = false;
+      go('order/' + r.order);
+    } catch (e) {
+      if (e.code === 'OP_REUSED') {
+        emptied(s.id);
+        toast(t('This order already went through.', 'Este pedido ya se hizo.'));
+        return go('bought');
+      }
+      const late = await held();
+      if (late) return void document.querySelector('#main > .page').replaceWith(waiting(late));
       if (['STALE', 'SOLD_OUT'].includes(e.code)) await ask();
       throw e;
-    });
-    sessionStorage.removeItem(cartKey(s.id));
-    go('order/' + r.order);
-  }, { kind: 'primary wide' });
+    }
+  }, { kind: 'primary wide shop-go' });
   const noteField = h('div', field('note', t('Anything they should know', 'Algo que deban saber'), { maxlength: 200, placeholder: t('No onions', 'Sin cebolla') }));
   draw();
   await ask();
@@ -140,8 +171,8 @@ async function cart({ id }) {
 /* ---------- waiting and collecting ---------- */
 const HEAD = (o) => ({
   placed: [t(`Waiting for ${o.shopName}`, `Esperando a ${o.shopName}`), t(`They answer before ${when(o.accept_by)}, or all your money comes back.`, `Responden antes de ${when(o.accept_by)}, o vuelve todo tu dinero.`)],
-  accepted: [t('Being made', 'En preparación'), t(`Ready about ${when(o.ready_by)}.`, `Listo cerca de ${when(o.ready_by)}.`)],
-  ready: [t('Ready for you', 'Listo para ti'), t(`Collect it at ${o.spot} before ${when(o.collect_by)}.`, `Recógelo en ${o.spot} antes de ${when(o.collect_by)}.`)],
+  accepted: [t('Being made', 'En preparación'), t(`Ready about ${endAt(o.ready_by)}.`, `Listo cerca de ${endAt(o.ready_by)}.`)],
+  ready: [t('Ready for you', 'Listo para ti'), t(`Collect it at ${o.spot} before ${endAt(o.collect_by)}.`, `Recógelo en ${o.spot} antes de ${endAt(o.collect_by)}.`)],
   collected: [t('Collected and paid', 'Recogido y pagado'), when(o.ended_at)],
   refused: [t('The shop could not make it', 'La tienda no pudo hacerlo'), o.why ?? ''],
   expired: [t('This order ran out of time', 'Este pedido venció'), ''],
@@ -159,10 +190,14 @@ async function order({ id }) {
     await act('shop.order_got', { order: id });
     go('receipt/' + id);
   };
+  // The code stays on the page, not in a sheet, so the page can turn into "Collected and paid" by itself.
+  const shown = JSON.parse(sessionStorage['pickup.' + id] ?? 'null');
   const code = async () => {
     const r = await act('shop.order_code', { order: id });
-    await sheet(t('Show this at the counter', 'Muestra esto en el mostrador'), [h('p.shop-digits', { 'aria-label': r.code.split('').join(' ') }, r.code), h('p', t(`When they type it, ${money(o.total)} is paid. Check your order first. It works once, for 15 minutes.`, `Cuando lo escriban, se pagan ${money(o.total)}. Revisa primero tu pedido. Sirve una vez, durante 15 minutos.`))]);
+    sessionStorage['pickup.' + id] = JSON.stringify({ code: r.code, until: r.until });
+    refresh();
   };
+  const ticket = shown && shown.until > o.now ? h('div.panel.shop-code', h('b', t('Show this at the counter', 'Muestra esto en el mostrador')), h('p.shop-digits', { 'aria-label': shown.code.split('').join(' ') }, shown.code), h('p', t(`When they type it, ${money(o.total)} is paid. Check your order first. It works once, until ${endAt(shown.until)}.`, `Cuando lo escriban, se pagan ${money(o.total)}. Revisa primero tu pedido. Sirve una vez, hasta ${endAt(shown.until)}.`))) : '';
   const cancel = async () => {
     if (!(await confirm(t('Cancel this order?', '¿Cancelar este pedido?'), o.owes ? [t(`They already made it, so ${o.shopName} keeps ${money(o.owes)}, as shown when you ordered.`, `Ya lo prepararon, así que ${o.shopName} se queda con ${money(o.owes)}, como se indicó al pedir.`), t(`${money(o.held - o.owes)} comes back to you.`, `Vuelven a ti ${money(o.held - o.owes)}.`)] : t(`All ${money(o.held)} comes back to you.`, `Vuelven a ti los ${money(o.held)}.`), t('Cancel the order', 'Cancelar el pedido'), { kind: 'danger' }))) return;
     await act('shop.order_cancel', { order: id, keep: o.owes }).finally(refresh);
@@ -173,9 +208,9 @@ async function order({ id }) {
     t(`Order ${o.number}`, `Pedido ${o.number}`),
     h('div.pay', { role: 'status' }, h('b.shop-state', title), text && h('small', text), open ? h('span', icon('lock'), t(`${money(o.held)} set aside`, `${money(o.held)} apartados`)) : o.returned ? h('span', icon('undo-2'), t(`${money(o.returned)} came back to you`, `Volvieron a ti ${money(o.returned)}`)) : ''),
     o.agreement === 'review' || o.agreement === 'decided' ? h('p.note', icon('scale'), h('span', t('An independent person is looking at this order.', 'Una persona independiente está revisando este pedido.')), link(t('See the review', 'Ver la revisión'), 'deal/' + id)) : '',
-    asked ? h('p.note', icon('bell'), t(`${o.shopName} says you already have it. Answer before ${when(o.answerBy)}. After that an independent person decides.`, `${o.shopName} dice que ya lo tienes. Responde antes de ${when(o.answerBy)}. Después decide una persona independiente.`)) : '',
+    asked ? h('p.note', icon('bell'), t(`${o.shopName} says you already have it. Answer before ${endAt(o.answerBy)}. After that an independent person decides.`, `${o.shopName} dice que ya lo tienes. Responde antes de ${endAt(o.answerBy)}. Después decide una persona independiente.`)) : '',
     swap,
-    live && !o.swap ? h('div.dock', btn(t('Show my pickup code', 'Mostrar mi código'), code, { kind: 'primary wide', ic: 'package-check' }), btn(t('I have my order', 'Ya tengo mi pedido'), got)) : '',
+    live && !o.swap ? [ticket, h('div.dock', ticket ? btn(t('Get a new code', 'Pedir otro código'), code) : btn(t('Show my pickup code', 'Mostrar mi código'), code, { kind: 'primary wide', ic: 'package-check' }), btn(t('I have my order', 'Ya tengo mi pedido'), got))] : '',
     open && ['placed', 'accepted', 'ready'].includes(o.state) ? steps([[t('Sent', 'Enviado'), o.placed_at], [t('Accepted', 'Aceptado'), o.accepted_at], [t('Ready', 'Listo'), o.ready_at], [t('Collected', 'Recogido')]], { placed: 0, accepted: 1, ready: 2 }[o.state]) : '',
     section(t('What you ordered', 'Lo que pediste'), lines(o.lines), o.note && h('p.muted', `“${o.note}”`), o.ended_at && o.state !== 'collected' ? '' : bill({ subtotal: o.lines.reduce((a, l) => a + l.left * l.unit, 0), discounts: [o.lines.reduce((a, l) => a + l.left * (l.unit + l.tax) - l.value, 0)].filter(Boolean).map((amount) => ({ name: o.discounts.map((d) => local(d)).join(', '), amount })), tax: o.tax, taxLabel: o.tax_label, tip: o.tip, total: o.total }, { tipName: o.tipName })),
     h('p.muted', icon('map-pin'), ' ', link(o.shopName, 'shop/' + o.shop), ' · ', o.spot),
@@ -189,7 +224,7 @@ async function order({ id }) {
 export function receiptPage(r, more = '') {
   return page(
     t('Receipt', 'Recibo'),
-    h('div.pay', h('b', money(r.amount + r.tip)), h('span', icon('circle-check'), t(`Paid to ${r.shopName}`, `Pagado a ${r.shopName}`)), h('small', `${when(r.at)} · ${r.spot}`), r.returned ? h('small', h('b', t(`${money(r.returned)} was returned`, `Se devolvieron ${money(r.returned)}`))) : ''),
+    h('div.pay', h('b', money(r.amount + r.tip)), h('span', icon('circle-check'), r.tip ? t(`${money(r.amount)} to ${r.shopName}, ${money(r.tip)} to ${r.tipName}`, `${money(r.amount)} a ${r.shopName}, ${money(r.tip)} a ${r.tipName}`) : t(`Paid to ${r.shopName}`, `Pagado a ${r.shopName}`)), h('small', `${when(r.at)} · ${r.spot}`), r.returned ? h('small', h('b', t(`${money(r.returned)} was returned`, `Se devolvieron ${money(r.returned)}`))) : ''),
     section(say(r.title, r.es), r.lines.length ? lines(r.lines) : h('p.muted', t('Kept from an order that was made and not collected, as shown when it was placed.', 'Retenido de un pedido que se preparó y no se recogió, como se indicó al pedir.')), bill({ subtotal: r.lines.length ? r.lines.reduce((a, l) => a + l.qty * l.unit, 0) : r.amount - r.tax, discounts: r.discounts, tax: r.tax, taxLabel: r.tax_label, tip: r.tip, total: r.amount + r.tip }, { tipName: r.tipName })),
     r.refunds.length ? section(t('Returned', 'Devuelto'), h('div.list', r.refunds.map((x) => h('div.item', icon('undo-2'), h('span', x.reason, h('small', when(x.at))), h('b.num', money(x.amount)))))) : '',
     r.asks.length ? section(t('Refund requests', 'Solicitudes de devolución'), h('div.list', r.asks.map((q) => h('div.item', h('span', q.reason, h('small', `${money(q.amount)} · ${when(q.at)}`), q.answer && h('small', `“${q.answer}”`)), tag({ open: t('Waiting', 'Esperando'), returned: t('Returned', 'Devuelto'), declined: t('Said no', 'Dijeron que no') }[q.state], { open: 'warm', returned: 'good', declined: 'bad' }[q.state]))))) : '',
@@ -207,7 +242,17 @@ async function receipt({ id }) {
 
 /* ---------- paying at the counter ---------- */
 /** True while this phone still holds a payment it could not send. Nothing here may look paid until it is gone. */
-const unsent = async (name, match) => ((await deviceStore.get('pending').catch(() => null)) ?? []).some((r) => r.sid === state.me?.sid && r.name === name && match(JSON.parse(r.body).input));
+const queued = async (name, match) => ((await deviceStore.get('pending').catch(() => null)) ?? []).filter((r) => r.sid === state.me?.sid && r.name === name).map((r) => JSON.parse(r.body).input).find(match);
+const unsent = async (name, match) => !!(await queued(name, match));
+/** A page that says "not sent" keeps looking, so it never goes on saying it after the request went. */
+function onceSent(node, name, match, then) {
+  const look = setInterval(async () => {
+    if (node.isConnected && (await unsent(name, match))) return;
+    clearInterval(look);
+    if (node.isConnected) then();
+  }, 700);
+  return node;
+}
 const NOT_SENT = () => h('p.note.bad', { role: 'alert' }, icon('wifi-off'), h('span', t('Not sent yet. This is not paid. Do not leave until this page says Paid.', 'Aún no se envió. Esto no está pagado. No te vayas hasta que esta página diga Pagado.')));
 async function payAt({ id, k }) {
   const ref = id ? { charge: id } : { key: k ?? '' };
@@ -215,7 +260,9 @@ async function payAt({ id, k }) {
   const f = {};
   const c = await view('shop.charge', ref);
   const box = h('div.part', { 'aria-live': 'polite' });
-  const held = h('div', (await unsent('shop.charge_pay', (x) => (id ? x.charge === id : x.key === k))) ? NOT_SENT() : '');
+  const mine = (x) => (id ? x.charge === id : x.key === k);
+  const late = () => onceSent(NOT_SENT(), 'shop.charge_pay', mine, refresh);
+  const held = h('div', (await unsent('shop.charge_pay', mine)) ? late() : '');
   if (c.state === 'paid') return c.sale ? page(t('Paid', 'Pagado'), h('div.pay', { role: 'status' }, h('b', money(c.paid)), h('span', icon('circle-check'), t(`Paid to ${c.shop.name}`, `Pagado a ${c.shop.name}`))), link(t('See the receipt', 'Ver el recibo'), 'receipt/' + c.sale, { kind: 'primary', ic: 'receipt-text' })) : page(t('Already paid', 'Ya está pagado'), empty('circle-check', t('Someone else paid this', 'Alguien más pagó esto'), t('You were not charged.', 'No se te cobró.')));
   if (c.state !== 'open') return page(t('This request is over', 'Esta solicitud terminó'), held, empty('clock', c.state === 'cancelled' ? t('The seller took it back', 'Quien vende la retiró') : t('It ran out of time', 'Se acabó el tiempo'), t('You were not charged. Ask for a new code.', 'No se te cobró. Pide un código nuevo.')));
   if (!c.forYou) return page(t('Not for you', 'No es para ti'), empty('user-round', t('This request is for someone else', 'Esta solicitud es para otra persona'), t('You were not charged.', 'No se te cobró.')));
@@ -225,11 +272,11 @@ async function payAt({ id, k }) {
       const r = await act('shop.charge_pay', { ...ref, ...f, digest: now.bill.digest });
       go('receipt/' + r.sale);
     } catch (e) {
-      if (await unsent('shop.charge_pay', (x) => (id ? x.charge === id : x.key === k))) held.replaceChildren(NOT_SENT());
+      if (await unsent('shop.charge_pay', mine)) held.replaceChildren(late());
       else if (e.code) refresh();
       throw e;
     }
-  }, { kind: 'primary wide' });
+  }, { kind: 'primary wide shop-go' });
   const show = () => {
     const b = now.bill;
     pay.disabled = !b;
@@ -289,11 +336,13 @@ async function billRoute({ id }) {
     const r = await act('shop.invoice_pay', { invoice: id, amount: x.amount, digest: x.digest }).finally(refresh);
     toast(r.left ? t(`Paid. ${money(r.left)} left.`, `Pagado. Quedan ${money(r.left)}.`) : t('Paid in full.', 'Pagada completa.'));
   };
-  const part = () => sheet(t('Pay part of it', 'Pagar una parte'), (close) => form([field('amount', t('How much now', 'Cuánto ahora'), { type: 'money', required: true, hint: t(`Up to ${money(v.left)}`, `Hasta ${money(v.left)}`) })], t('Continue', 'Continuar'), async (f) => {
-    if (f.amount > v.left) throw Object.assign(new Error(`Only ${money(v.left)} is left.`), { es: `Solo quedan ${money(v.left)}.` });
-    close();
-    setTimeout(() => pay(f.amount)().catch((e) => toast(say(e.message, e.es), 'bad')));
-  }));
+  const part = async () => {
+    const amount = await sheet(t('Pay part of it', 'Pagar una parte'), (close) => form([field('amount', t('How much now', 'Cuánto ahora'), { type: 'money', required: true, hint: t(`Up to ${money(v.left)}`, `Hasta ${money(v.left)}`) })], t('Continue', 'Continuar'), async (f) => {
+      if (f.amount > v.left) throw Object.assign(new Error(`Only ${money(v.left)} is left.`), { es: `Solo quedan ${money(v.left)}.` });
+      close(f.amount);
+    }));
+    if (amount) await pay(amount)();
+  };
   return billPage(v, v.state === 'open' ? h('div.dock', btn(t(`Pay ${money(v.left)}`, `Pagar ${money(v.left)}`), pay(v.left), { kind: 'primary wide' }), btn(t('Pay part of it', 'Pagar una parte'), part)) : '');
 }
 

@@ -6,7 +6,7 @@ import { register } from '../core/money.mjs';
 import { settle } from '../core/settle.mjs';
 import { when } from '../core/shared.mjs';
 import { DAY, HOUR, MIN, id, need } from '../core/util.mjs';
-import { PLACE, begin, deal, paidTo, priceDigest, tellBuyer, usd } from './shop/base.mjs';
+import { PLACE, begin, deal, endEs, paidTo, priceDigest, tellBuyer, usd } from './shop/base.mjs';
 
 /**
  * Lending a thing for money. The price and the deposit are two separate agreements. The price is paid when the
@@ -204,7 +204,7 @@ const commands = {
       const [b, r, a] = load(ctx, f.booking, ['renter', 'owner'], ['booked']);
       need(a.state === 'active' || ctx.actor === b.owner, 'STATE', 'The owner says you already have it. Say you do, or ask an independent person to decide.', 'La persona dueña dice que ya lo tienes. Confírmalo o pide que decida una persona independiente.');
       const pays = cancelCost(ctx, b, ctx.actor);
-      need(f.pays === pays, 'KEEP', pays ? `Free cancelling ended ${when(b.free_until)}. The owner keeps ${usd(pays)[0]}, as shown when you booked.` : 'You can cancel this for free.', pays ? `La cancelación gratis terminó ${when(b.free_until, 'es')}. La persona dueña se queda con ${usd(pays)[1]}, como se indicó al reservar.` : 'Puedes cancelar gratis.', { detail: { pays } });
+      need(f.pays === pays, 'KEEP', pays ? `Free cancelling ended ${when(b.free_until)}. The owner keeps ${usd(pays)[0]}, as shown when you booked.` : 'You can cancel this for free.', pays ? `La cancelación gratis terminó ${endEs(b.free_until)}. La persona dueña se queda con ${usd(pays)[1]}, como se indicó al reservar.` : 'Puedes cancelar gratis.', { detail: { pays } });
       if (pays) A.pay(ctx, a, [{ who: b.owner, amount: pays }], 'late');
       const back = settle.left(ctx.db, a.id);
       settle.refund(ctx, a.id, 'cancelled');
@@ -212,7 +212,7 @@ const commands = {
       const dep = depositBack(ctx, b);
       done(ctx, b, 'cancelled');
       const other = ctx.actor === b.owner ? b.renter : b.owner;
-      tellBuyer(ctx, other, b.id, `${named(ctx, ctx.actor)} cancelled ${r.title}, ${when(b.from_at)}.${other === b.renter ? ` All ${usd(back + dep)[0]} is back with you.` : ''}`, `${named(ctx, ctx.actor)} canceló ${r.title}, ${when(b.from_at, 'es')}.${other === b.renter ? ` Tus ${usd(back + dep)[1]} volvieron a ti.` : ''}`, 'rent');
+      tellBuyer(ctx, other, b.id, `${named(ctx, ctx.actor)} cancelled ${r.title}, ${when(b.from_at)}.${other === b.renter ? ` All ${usd(back + dep)[0]} is back with you.` : ''}`, `${named(ctx, ctx.actor)} canceló ${r.title}, ${endEs(b.from_at)}.${other === b.renter ? ` Tus ${usd(back + dep)[1]} volvieron a ti.` : ''}`, 'rent');
       return { booking: b.id, returned: back + dep, paid: pays };
     },
   },
@@ -237,7 +237,7 @@ const commands = {
     fields: { ...BOOKING, ...PROOF },
     run(ctx, f) {
       const [b, r, a] = load(ctx, f.booking, 'renter', ['booked']);
-      need(ctx.now >= b.from_at - DAY, 'EARLY', `This starts ${when(b.from_at)}.`, `Esto empieza ${when(b.from_at, 'es')}.`);
+      need(ctx.now >= b.from_at - DAY, 'EARLY', `This starts ${when(b.from_at)}.`, `Esto empieza ${endEs(b.from_at)}.`);
       condition(ctx, b, 'pickup', f);
       A.pay(ctx, a, [{ who: b.owner, amount: b.price }], 'rental');
       A.close(ctx, a, 'paid', { paid: [{ who: b.owner, amount: b.price }] });
@@ -256,7 +256,7 @@ const commands = {
     run(ctx, f) {
       const [b, r, a] = load(ctx, f.booking, 'owner', ['booked']);
       need(a.state === 'active', 'STATE', 'You already recorded this.', 'Ya lo registraste.');
-      need(ctx.now >= b.from_at - DAY, 'EARLY', `This starts ${when(b.from_at)}.`, `Esto empieza ${when(b.from_at, 'es')}.`);
+      need(ctx.now >= b.from_at - DAY, 'EARLY', `This starts ${when(b.from_at)}.`, `Esto empieza ${endEs(b.from_at)}.`);
       condition(ctx, b, 'pickup', f);
       A.evidence(ctx, a, { kind: 'proof', text: f.note });
       const by = ctx.now + CLAIM;
@@ -264,7 +264,7 @@ const commands = {
       ctx.untimer(a.id);
       ctx.timer(a.id, 'agreement.review', by);
       ctx.untimer(b.id);
-      tellBuyer(ctx, b.renter, b.id, `The owner says you have ${r.title}. Say yes, or say what is wrong, before ${when(by)}.`, `La persona dueña dice que ya tienes ${r.title}. Confirma o di qué está mal antes de ${when(by, 'es')}.`, 'rent');
+      tellBuyer(ctx, b.renter, b.id, `The owner says you have ${r.title}. Say yes, or say what is wrong, before ${when(by)}.`, `La persona dueña dice que ya tienes ${r.title}. Confirma o di qué está mal antes de ${endEs(by)}.`, 'rent');
       return { booking: b.id, answerBy: by };
     },
   },
@@ -294,7 +294,7 @@ const commands = {
     fields: { ...BOOKING, back: Opt(B, true), late: Opt(B, false), amount: Opt(I(0), 0), ...PROOF },
     run(ctx, f) {
       const [b, r, , d] = load(ctx, f.booking, 'owner', ['out']);
-      need(f.back || ctx.now > b.to_at + GRACE, 'EARLY', `It is due back ${when(b.to_at)}. You can say it is missing after that.`, `Debe volver ${when(b.to_at, 'es')}. Después de esa hora puedes decir que falta.`);
+      need(f.back || ctx.now > b.to_at + GRACE, 'EARLY', `It is due back ${when(b.to_at)}. You can say it is missing after that.`, `Debe volver ${endEs(b.to_at)}. Después de esa hora puedes decir que falta.`);
       const at = b.back_at ?? ctx.now;
       const fee = f.late ? lateFee(r, b, at) : 0;
       const ask = fee + f.amount;
@@ -318,7 +318,7 @@ const commands = {
       ctx.timer(d.id, 'agreement.review', by);
       ctx.untimer(b.id);
       set(ctx, b, { state: 'claimed' });
-      tellBuyer(ctx, b.renter, b.id, `The owner asks for ${usd(ask)[0]} of your deposit: ${f.note.slice(0, 120)}${rest ? ` The other ${usd(rest)[0]} is back with you.` : ''} Agree, or say why not, before ${when(by)}.`, `La persona dueña pide ${usd(ask)[1]} de tu depósito: ${f.note.slice(0, 120)}${rest ? ` Los otros ${usd(rest)[1]} volvieron a ti.` : ''} Acepta o explica por qué no antes de ${when(by, 'es')}.`, 'rent');
+      tellBuyer(ctx, b.renter, b.id, `The owner asks for ${usd(ask)[0]} of your deposit: ${f.note.slice(0, 120)}${rest ? ` The other ${usd(rest)[0]} is back with you.` : ''} Agree, or say why not, before ${when(by)}.`, `La persona dueña pide ${usd(ask)[1]} de tu depósito: ${f.note.slice(0, 120)}${rest ? ` Los otros ${usd(rest)[1]} volvieron a ti.` : ''} Acepta o explica por qué no antes de ${endEs(by)}.`, 'rent');
       return { booking: b.id, state: 'claimed', asked: ask, returned: rest, answerBy: by };
     },
   },

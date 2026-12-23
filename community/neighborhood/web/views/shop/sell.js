@@ -1,6 +1,6 @@
 import { act, btn, confirm, empty, facts, field, form, go, h, icon, link, money, page, refresh, section, sheet, state, t, tag, toast, until, view, when } from '../../kit.js';
 import { placeOf } from '../create.js';
-import { KIND, areaField, askWhy, cents, choose, day, lines, local, mins, picture, photoButton, say, share, shareSheet, steps, url } from './bits.js';
+import { KIND, areaField, askWhy, cents, choose, common, day, endAt, lines, local, mins, photoButton, picture, say, share, shareSheet, steps, tab, url } from './bits.js';
 import { billPage, hoursText, openTag, receiptPage } from './buy.js';
 import { till } from './till.js';
 
@@ -8,7 +8,7 @@ import { till } from './till.js';
 const at = (d, more) => `counter/${d.id}${more ? '/' + more : ''}`;
 const can = (d, ...x) => x.some((s) => d.scopes.includes(s));
 const back = (d) => h('p.shop-back', link(d.name, at(d), { ic: 'arrow-left' }));
-const run = (d, name, input) => act(name, input, { as: d.id });
+const run = (d, name, input, op) => act(name, input, { as: d.id, ...(op && { op }) });
 
 async function yours() {
   const y = await view('shop.yours', {}, null);
@@ -34,7 +34,7 @@ async function setup({ from }) {
         field('name', t('Shop name', 'Nombre de la tienda'), { required: true, maxlength: 80, placeholder: first ? `${first.name} 2` : t('Rosa’s cart', 'El carrito de Rosa') }),
         field('handle', t('Short name for the link', 'Nombre corto para el enlace'), { required: true, maxlength: 24, autocapitalize: 'none', spellcheck: 'false', hint: t('Lowercase letters, numbers and _', 'Minúsculas, números y _') }),
         field('spot', t('Where people find you', 'Dónde te encuentran'), { required: true, maxlength: 120, placeholder: t('Corner of 7th Ave and 17th St', 'Esquina de la 7.ª avenida y la calle 17'), hint: t('Everyone sees this.', 'Esto lo ve todo el mundo.') }),
-        areaField(),
+        areaField(t('Puts you in searches nearby.', 'Te muestra en búsquedas cercanas.')),
         field('about', t('What you sell', 'Qué vendes'), { type: 'area', rows: 2, maxlength: 400 }),
         first && field('copyMenu', t('Copy the menu', 'Copiar el menú'), { type: 'check', value: true, hint: t('Prices come along. Stock starts at zero.', 'Se copian los precios. Las existencias empiezan en cero.') }),
       ],
@@ -116,7 +116,7 @@ async function orders(d, { done }) {
   return page(
     t('Orders', 'Pedidos'),
     back(d),
-    h('div.chips', h('a.chip', { href: '#' + at(d, 'orders'), 'aria-current': !past && 'page' }, t('Open', 'Abiertos')), h('a.chip', { href: '#' + at(d, 'orders?done=yes'), 'aria-current': past && 'page' }, t('Finished', 'Terminados'))),
+    h('div.chips', tab(t('Open', 'Abiertos'), at(d, 'orders'), !past), tab(t('Finished', 'Terminados'), at(d, 'orders?done=yes'), past)),
     list.length
       ? h('div.list', list.map((o) => h('div.item.shop-order', h('a', { href: '#' + at(d, 'orders/' + o.id) }, h('b', `${o.number} · ${o.buyerName}`), h('small', short(o)), h('small', time(o))), past ? tag(...STATE()[o.state]) : o.swap ? tag(t('Waiting for their answer', 'Esperando su respuesta'), 'warm') : o.agreement === 'submitted' ? tag(t('Asked them', 'Se les preguntó'), 'warm') : next(d, o) || tag(...STATE()[o.state]))))
       : empty('shopping-bag', past ? t('No finished orders yet', 'Aún no hay pedidos terminados') : t('No open orders', 'No hay pedidos abiertos'), past ? '' : t('New orders appear here by themselves and in your updates.', 'Los pedidos nuevos aparecen aquí solos y en tus novedades.'))
@@ -125,27 +125,26 @@ async function orders(d, { done }) {
 async function order(d, id) {
   const o = await view('shop.order', { order: id }, d.id);
   const live = ['accepted', 'ready'].includes(o.state) && o.agreement === 'active';
-  const gone = (l, i) =>
-    sheet(t(`${local(l)} is not available`, `${local(l)} no está disponible`), (close) => {
+  const swap = async (i, m) => {
+    const x = m.options.length ? await choose(m, t('Ask them', 'Preguntar'), { count: false }) : { options: [] };
+    if (x) await run(d, 'shop.order_swap', { order: id, line: i, item: m.id, options: x.options }).then(refresh, (e) => toast(say(e.message, e.es), 'bad'));
+  };
+  const gone = async (l, i) => {
+    const m = await sheet(t(`${local(l)} is not available`, `${local(l)} no está disponible`), (close) => {
       const others = o.menu.filter((m) => m.id !== l.item && (!m.adult || l.adult));
       const pick = field('item', t('Something else instead', 'Otra cosa en su lugar'), { options: others.map((m) => [m.id, `${say(m.name, m.other?.name)} · ${money(m.price)}`]) });
       return [
         form([l.left > 1 ? field('n', t('How many are missing?', '¿Cuántos faltan?'), { type: 'number', value: l.left, min: 1, max: l.left, required: true }) : '', h('p.muted', t('Their money for it goes back now, and they can cancel the rest for free.', 'Su dinero por eso vuelve ahora, y pueden cancelar el resto gratis.'))], t('Leave it out and return the money', 'Dejarlo fuera y devolver el dinero'), async (f) => (await run(d, 'shop.order_missing', { order: id, line: i, n: f.n ?? 1 }), close(), refresh())),
-        others.length && !o.swap ? form([h('h3', t('Or suggest a replacement', 'O sugiere un reemplazo')), pick, h('p.muted', t('It is only a question. Nothing changes until they say yes.', 'Es solo una pregunta. Nada cambia hasta que acepten.'))], t('Ask them', 'Preguntar'), async (f) => {
-          const m = others.find((x) => x.id === f.item);
-          const x = m.options.length ? await choose(m, t('Suggest this one', 'Sugerir este'), { count: false }) : { options: [] };
-          if (!x) return;
-          await run(d, 'shop.order_swap', { order: id, line: i, item: m.id, options: x.options });
-          close();
-          refresh();
-        }, { kind: '' }) : '',
+        others.length && !o.swap ? form([h('h3', t('Or suggest a replacement', 'O sugiere un reemplazo')), pick, h('p.muted', t('It is only a question. Nothing changes until they say yes.', 'Es solo una pregunta. Nada cambia hasta que acepten.'))], t('Ask them', 'Preguntar'), async (f) => close(others.find((x) => x.id === f.item)), { kind: '' }) : '',
       ];
     });
+    if (m) await swap(i, m);
+  };
   return page(
     t(`Order ${o.number}`, `Pedido ${o.number}`),
     h('p.shop-back', link(t('All orders', 'Todos los pedidos'), at(d, 'orders'), { ic: 'arrow-left' })),
     h('div.pay', h('b', money(o.goods)), h('span', icon(o.sale ? 'circle-check' : 'lock'), o.sale ? t(`${money(o.sale ? o.goods : 0)} paid to the shop`, `${money(o.goods)} pagados a la tienda`) : o.ended_at ? t(`${money(o.returned)} returned to ${o.buyerName}`, `${money(o.returned)} devueltos a ${o.buyerName}`) : t('Set aside. Yours when they collect.', 'Apartado. Es tuyo cuando lo recojan.')), h('small', t(`For ${o.buyerName}`, `Para ${o.buyerName}`), o.tip ? t(` · ${money(o.tip)} tip for ${o.tipName}`, ` · ${money(o.tip)} de propina para ${o.tipName}`) : '')),
-    o.agreement === 'submitted' ? h('p.note', icon('bell'), t(`You said they have it. They can answer until ${when(o.answerBy)}. After that an independent person decides.`, `Dijiste que ya lo tienen. Pueden responder hasta ${when(o.answerBy)}. Después decide una persona independiente.`)) : '',
+    o.agreement === 'submitted' ? h('p.note', icon('bell'), t(`You said they have it. They can answer until ${endAt(o.answerBy)}. After that an independent person decides.`, `Dijiste que ya lo tienen. Pueden responder hasta ${endAt(o.answerBy)}. Después decide una persona independiente.`)) : '',
     o.agreement === 'review' ? h('p.note', icon('scale'), h('span', t('An independent person is looking at this order.', 'Una persona independiente está revisando este pedido.')), link(t('Give your side', 'Dar tu versión'), 'deal/' + id)) : '',
     o.swap ? h('p.note', icon('clock'), h('span', t(`You suggested ${local(o.swap.to)}. Waiting for ${o.buyerName}.`, `Sugeriste ${local(o.swap.to)}. Esperando a ${o.buyerName}.`))) : '',
     next(d, o, 'primary wide') && !o.swap ? h('div.dock', next(d, o, 'primary wide'), o.state === 'accepted' && btn(t('Hand over now', 'Entregar ya'), () => hand(d, o))) : '',
@@ -189,7 +188,7 @@ function edit(d, i) {
       form(
         [
           field('name', t('Name', 'Nombre'), { value: mine?.name, required: true, maxlength: 80, placeholder: t('Cuban sandwich', 'Sándwich cubano') }),
-          h('div.two', field('price', t('Price', 'Precio'), { type: 'money', value: i?.price, required: true }), field('tax', d.taxLabel, { type: 'money', value: i?.tax || undefined, hint: t('For one. You enter it. Nothing here calculates tax.', 'Por unidad. Lo escribes tú. Aquí no se calculan impuestos.') })),
+          h('div.two', field('price', t('Price', 'Precio'), { type: 'money', value: i?.price, required: true }), field('tax', common(d.taxLabel), { type: 'money', value: i?.tax || undefined, hint: t('For one. You enter it. Nothing here calculates tax.', 'Por unidad. Lo escribes tú. Aquí no se calculan impuestos.') })),
           i ? '' : field('count', t('How many do you have?', '¿Cuántos tienes?'), { type: 'number', min: 0, hint: t('Leave it empty if you do not count this one.', 'Déjalo vacío si no llevas la cuenta.') }),
           field('about', t('What is in it', 'Qué lleva'), { type: 'area', rows: 2, value: mine?.about, maxlength: 400 }),
           h('details', { open: !!i?.options.length }, h('summary', t('Sizes, extras and other choices', 'Tamaños, extras y otras opciones')), groups, btn(t('Add a choice', 'Agregar una opción'), () => group(), { ic: 'plus', kind: 'small' })),
@@ -218,16 +217,18 @@ const count = (d, i) =>
   ]);
 const post = (d, i) =>
   sheet(t('Show it to people nearby', 'Mostrarlo cerca'), (close) => form([h('p', t(`${say(i.name, i.other?.name)} appears in Near you at ${money(i.price + i.tax)}. It leaves by itself when it runs out or time is up.`, `${say(i.name, i.other?.name)} aparece en Cerca a ${money(i.price + i.tax)}. Se quita solo cuando se agota o termina el tiempo.`)), field('hours', t('For how long', 'Por cuánto tiempo'), { options: [[2, t('2 hours', '2 horas')], [6, t('6 hours', '6 horas')], [24, t('1 day', '1 día')], [168, t('1 week', '1 semana')]], value: 6, 'data-int': 1 })], t('Show it', 'Mostrarlo'), async (f) => (await run(d, 'shop.post', { item: i.id, hours: f.hours }), close(), refresh())));
-function itemSheet(d, i) {
+/** What someone picks here opens after this sheet has closed, never on top of it. */
+async function itemSheet(d, i) {
   const name = say(i.name, i.other?.name);
   const go2 = (label, ic, fn, kind) => btn(label, fn, { ic, kind });
   const off = async () => {
     if (await confirm(t(`Take ${name} off the menu?`, `¿Quitar ${name} del menú?`), t('Open orders for it stay as they are.', 'Los pedidos abiertos no cambian.'), t('Take it off', 'Quitarlo'), { kind: 'danger' })) await run(d, 'shop.item_off', { item: i.id }), refresh();
   };
-  return sheet(name, (close) => [
+  const next = await sheet(name, (close) => [
     i.photo ? picture(i.id, name, 'big') : '',
-    h('div.shop-stack', can(d, 'publish') && [go2(t('Change name, price or choices', 'Cambiar nombre, precio u opciones'), 'pencil', () => edit(d, i)), photoButton(i.id, d.id, i.photo ? t('Change the photo', 'Cambiar la foto') : t('Add a photo', 'Agregar foto')), i.posted ? go2(t('Stop showing it nearby', 'Dejar de mostrarlo cerca'), 'map-pin', async () => (await run(d, 'shop.unpost', { item: i.id }), close(), refresh())) : go2(t('Show it to people nearby', 'Mostrarlo cerca'), 'map-pin', () => post(d, i))], can(d, 'inventory') && go2(t('Count the stock', 'Contar existencias'), 'boxes', () => count(d, i)), can(d, 'inventory', 'sell') && go2(i.sold ? t('It is back', 'Ya hay otra vez') : t('Mark sold out', 'Marcar agotado'), i.sold ? 'check' : 'x', async () => (await run(d, 'shop.sold_out', { item: i.id, out: !i.sold }), close(), refresh())), can(d, 'publish') && go2(t('Take it off the menu', 'Quitarlo del menú'), 'trash-2', off, 'danger')),
+    h('div.shop-stack', can(d, 'publish') && [go2(t('Change name, price or choices', 'Cambiar nombre, precio u opciones'), 'pencil', () => close(() => edit(d, i))), photoButton(i.id, d.id, i.photo ? t('Change the photo', 'Cambiar la foto') : t('Add a photo', 'Agregar foto'), close), i.posted ? go2(t('Stop showing it nearby', 'Dejar de mostrarlo cerca'), 'map-pin', async () => (await run(d, 'shop.unpost', { item: i.id }), close(), refresh())) : go2(t('Show it to people nearby', 'Mostrarlo cerca'), 'map-pin', () => close(() => post(d, i)))], can(d, 'inventory') && go2(t('Count the stock', 'Contar existencias'), 'boxes', () => close(() => count(d, i))), can(d, 'inventory', 'sell') && go2(i.sold ? t('It is back', 'Ya hay otra vez') : t('Mark sold out', 'Marcar agotado'), i.sold ? 'check' : 'x', async () => (await run(d, 'shop.sold_out', { item: i.id, out: !i.sold }), close(), refresh())), can(d, 'publish') && go2(t('Take it off the menu', 'Quitarlo del menú'), 'trash-2', () => close(off), 'danger')),
   ]);
+  await next?.();
 }
 const discount = (d) =>
   sheet(t('New discount', 'Descuento nuevo'), (close) =>
@@ -255,7 +256,7 @@ function menu(d) {
     t('Menu and stock', 'Menú y existencias'),
     back(d),
     can(d, 'publish') ? h('div.dock', btn(t('Add something you sell', 'Agrega algo que vendes'), () => edit(d), { ic: 'plus', kind: 'primary' })) : '',
-    d.items.length ? groups.map(([name, list]) => section(name || (groups.length > 1 ? t('More', 'Más') : ''), h('div.list', list.map((i) => h('button.item.shop-item', { type: 'button', onclick: () => itemSheet(d, i) }, i.photo ? picture(i.id, '') : '', h('span', h('b', say(i.name, i.other?.name)), h('small', money(i.price), i.tax ? ` + ${money(i.tax)} ${d.taxLabel}` : '', i.memberPrice ? ` · ${t('members', 'miembros')} ${money(i.memberPrice)}` : '', i.posted ? ' · ' + t('shown nearby', 'se muestra cerca') : '')), status(i)))))) : empty('utensils', t('Nothing here yet', 'Aún no hay nada'), t('A name and a price are enough to start.', 'Con un nombre y un precio basta para empezar.')),
+    d.items.length ? groups.map(([name, list]) => section(common(name) || (groups.length > 1 ? t('More', 'Más') : ''), h('div.list', list.map((i) => h('button.item.shop-item', { type: 'button', onclick: () => itemSheet(d, i) }, i.photo ? picture(i.id, '') : '', h('span', h('b', say(i.name, i.other?.name)), h('small', money(i.price), i.tax ? ` + ${money(i.tax)} ${d.taxLabel}` : '', i.memberPrice ? ` · ${t('members', 'miembros')} ${money(i.memberPrice)}` : '', i.posted ? ' · ' + t('shown nearby', 'se muestra cerca') : '')), status(i)))))) : empty('utensils', t('Nothing here yet', 'Aún no hay nada'), t('A name and a price are enough to start.', 'Con un nombre y un precio basta para empezar.')),
     can(d, 'publish') ? section(t('Discounts', 'Descuentos'), d.discounts.length ? h('div.list', d.discounts.map((x) => h('div.item', icon('percent'), h('span', local(x), h('small', `${x.percent ? x.percent + '%' : money(x.amount)}${x.min ? t(` from ${money(x.min)}`, ` desde ${money(x.min)}`) : ''} · ${t('ends', 'termina')} ${when(x.ends_at)}`)), btn(t('End it', 'Terminar'), async () => (await run(d, 'shop.discount_end', { discount: x.id }), refresh()), { kind: 'small' })))) : h('p.muted', t('None running. Buyers see a discount as its own line before the total.', 'Ninguno activo. Quien compra ve el descuento en su propia línea antes del total.')), h('div.actions', btn(t('New discount', 'Descuento nuevo'), () => discount(d), { ic: 'percent', kind: 'small' }))) : '',
     d.members !== null && d.items.some((i) => i.memberPrice) ? h('p.muted', t(`${d.members} people get your member prices. You see the number, never the names.`, `${d.members} personas tienen tus precios de miembro. Ves el número, nunca los nombres.`)) : ''
   );
@@ -294,7 +295,7 @@ async function sale(d, id) {
     );
   const no = (q) => askWhy(t('Say no to this refund?', '¿No aceptar esta devolución?'), t('Explain it to them', 'Explícaselo'), t('Send the answer', 'Enviar la respuesta'), (answer) => run(d, 'shop.refund_decline', { ask: q.id, answer }));
   return receiptPage(
-    { ...r, tipName: r.tipName },
+    r,
     [
       facts([[t('Bought by', 'Compró'), r.buyerName], [t('Served by', 'Atendió'), r.personName]]),
       open ? h('div.panel', h('b', t(`${r.buyerName} asks for ${money(open.amount)} back`, `${r.buyerName} pide que le devuelvan ${money(open.amount)}`)), h('p', `“${open.reason}”`), h('div.actions', btn(t('Return money', 'Devolver dinero'), () => refund(open), { kind: 'primary' }), btn(t('Say no', 'Decir que no'), () => no(open)))) : r.left ? h('div.actions.shop-noprint', btn(t('Return money', 'Devolver dinero'), () => refund(), { ic: 'undo-2' })) : h('p.muted', t('All of this was returned.', 'Todo esto ya se devolvió.')),
@@ -333,7 +334,8 @@ async function drawer(d) {
   const others = s.shifts.filter((x) => x !== mine && x.state === 'open');
   const waiting = s.shifts.filter((x) => x.state === 'waiting');
   const past = s.shifts.filter((x) => x.state === 'closed');
-  const write = (kind) => sheet(CASH()[kind], (done) => form([field('amount', t('Amount', 'Monto'), { type: 'money', required: true }), kind === 'tip' ? field('who', t('Whose tip is it?', '¿De quién es?'), { options: s.staff.map((p) => [p.id, p.name]), value: s.me }) : field('note', t('What for', 'Para qué'), { required: kind !== 'sale', maxlength: 120 })], t('Write it down', 'Anotar'), async (f) => (await run(d, 'shop.cash', { kind, ...f }), done(), refresh())));
+  // One open sheet is one entry in the drawer, even if it is pressed twice or sent late.
+  const write = (kind) => sheet(CASH()[kind], (done, op = crypto.randomUUID()) => form([field('amount', t('Amount', 'Monto'), { type: 'money', required: true }), kind === 'tip' ? field('who', t('Whose tip is it?', '¿De quién es?'), { options: s.staff.map((p) => [p.id, p.name]), value: s.me }) : field('note', t('What for', 'Para qué'), { required: kind !== 'sale', maxlength: 120 })], t('Write it down', 'Anotar'), async (f) => (await run(d, 'shop.cash', { kind, ...f }, op), done(), refresh())));
   const sign = (x) => sheet(t('Sign the difference', 'Firmar la diferencia'), (done) => [shiftBox(x), form([field('note', t('What you checked', 'Qué revisaste'), { required: true, maxlength: 300 })], t('Sign', 'Firmar'), async (f) => (await run(d, 'shop.shift_sign', { shift: x.id, note: f.note }), done(), refresh()))]);
   return page(
     t('Shift and cash drawer', 'Turno y caja'),
@@ -371,7 +373,7 @@ function newBill(d) {
         field('title', t('What it is for', 'Por qué concepto'), { required: true, maxlength: 80, placeholder: t('Catering, Saturday', 'Comida para el sábado') }),
         rows,
         btn(t('Add a line', 'Agregar línea'), row, { ic: 'plus', kind: 'small' }),
-        h('div.two', field('tax', d.taxLabel, { type: 'money', hint: t('You enter it.', 'Lo escribes tú.') }), field('dueAt', t('Due', 'Vence'), { type: 'when', required: true, value: Date.now() + 14 * 86400000 })),
+        h('div.two', field('tax', common(d.taxLabel), { type: 'money', hint: t('You enter it.', 'Lo escribes tú.') }), field('dueAt', t('Due', 'Vence'), { type: 'when', required: true, value: Date.now() + 14 * 86400000 })),
         h('details', h('summary', t('Discount and note', 'Descuento y nota')), h('div.two', field('offName', t('Name of the discount', 'Nombre del descuento'), { maxlength: 40 }), field('off', t('Money off', 'Monto'), { type: 'money' })), field('note', t('Note', 'Nota'), { type: 'area', maxlength: 500 })),
       ],
       t('Send the bill', 'Enviar la factura'),
@@ -381,7 +383,7 @@ function newBill(d) {
         if (each.some((l) => !l.unit)) throw Object.assign(new Error('Write each price like 65 or 65.50.'), { es: 'Escribe cada precio como 65 o 65.50.' });
         const r = await run(d, 'shop.invoice', { to: f.to, title: f.title, dueAt: f.dueAt, tax: f.tax, note: f.note, ...(f.off && { off: { name: f.offName ?? t('Discount', 'Descuento'), amount: f.off } }), lines: each });
         state.dirty = false;
-        toast(t(`Sent. ${money(r.total)} due ${when(f.dueAt)}.`, `Enviada. ${money(r.total)}, vence ${when(f.dueAt)}.`));
+        toast(t(`Sent. ${money(r.total)} due ${endAt(f.dueAt)}.`, `Enviada. ${money(r.total)}, vence ${endAt(f.dueAt)}.`));
         go(at(d, 'bills/' + r.invoice));
       }
     )
@@ -437,7 +439,7 @@ async function report(d, { day: on }) {
   const r = await view('shop.day', on ? { day: on } : {}, d.id);
   const get = (k) => r.checks.find((c) => c.key === k).records;
   const ok = !r.difference && r.checks.every((c) => c.records === c.journal);
-  const takeOut = () => sheet(t('Take money out', 'Retirar dinero'), (close) => form([h('p', t(`The shop has ${money(d.money.available)}. It goes to your own balance.`, `La tienda tiene ${money(d.money.available)}. Pasa a tu propio saldo.`)), field('amount', t('How much', 'Cuánto'), { type: 'money', required: true }), field('note', t('Note', 'Nota'), { maxlength: 120 })], t('Move it to me', 'Pasarlo a mí'), async (f) => (await run(d, 'shop.take_out', f), close(), refresh())));
+  const takeOut = () => sheet(t('Take money out', 'Retirar dinero'), (close, op = crypto.randomUUID()) => form([h('p', t(`The shop has ${money(d.money.available)}. It goes to your own balance.`, `La tienda tiene ${money(d.money.available)}. Pasa a tu propio saldo.`)), field('amount', t('How much', 'Cuánto'), { type: 'money', required: true }), field('note', t('Note', 'Nota'), { maxlength: 120 })], t('Move it to me', 'Pasarlo a mí'), async (f) => (await run(d, 'shop.take_out', f, op), close(), refresh())));
   const row = (label, n, cls = '') => h('div', { class: cls }, h('dt', label), h('dd.num', money(n)));
   return page(
     day(r.day),
@@ -446,7 +448,7 @@ async function report(d, { day: on }) {
     h('dl.shop-bill', row(t('Money at the start', 'Dinero al empezar'), r.opening), row(t('Sales', 'Ventas'), get('sales')), row(t('Returned to buyers', 'Devuelto a compradores'), get('refunds')), row(t('Taken out', 'Retirado'), get('taken')), r.otherTotal || r.other.length ? row(t('Other movements', 'Otros movimientos'), r.otherTotal) : '', row(t('Money at the end', 'Dinero al terminar'), r.closing, 'sum')),
     h('p', { class: ok ? 'note' : 'note bad', role: 'status' }, icon(ok ? 'circle-check' : 'triangle-alert'), ok ? t('These records match the money record to the cent.', 'Estos registros coinciden al centavo con el registro del dinero.') : t(`These records are off by ${money(Math.abs(r.difference))}. Do not close the books. Ask for help.`, `Hay una diferencia de ${money(Math.abs(r.difference))}. No cierres las cuentas. Pide ayuda.`)),
     r.kinds.length ? section(t('Where it came from', 'De dónde vino'), h('dl.facts', r.kinds.map((k) => h('div', h('dt', KIND()[k.kind]), h('dd.num', `${money(k.amount)} · ${k.n}`))))) : '',
-    section(t('Inside those sales', 'Dentro de esas ventas'), facts([[t(`${r.tax.label}, as you entered it`, `${r.tax.label}, como lo escribiste`), money(r.tax.sold)], r.tax.returned ? [t(`${r.tax.label} returned`, `${r.tax.label} devuelto`), money(r.tax.returned)] : null, [t('Discounts given', 'Descuentos dados'), money(r.discounts)]])),
+    section(t('Inside those sales', 'Dentro de esas ventas'), facts([[t(`${common(r.tax.label)}, as you entered it`, `${common(r.tax.label)}, como lo escribiste`), money(r.tax.sold)], r.tax.returned ? [t(`${common(r.tax.label)} returned`, `${common(r.tax.label)} devuelto`), money(r.tax.returned)] : null, [t('Discounts given', 'Descuentos dados'), money(r.discounts)]])),
     r.tips.length ? section(t('Tips, not counted as sales', 'Propinas, no cuentan como ventas'), h('p.muted', t('They went straight to each person.', 'Fueron directo a cada persona.')), facts(r.tips.map((x) => [x.name, money(x.amount)]))) : '',
     r.people.length ? section(t('Who sold', 'Quién vendió'), facts(r.people.map((p) => [p.name, `${money(p.amount)} · ${p.n}`]))) : '',
     r.shifts.length ? section(t('Drawers', 'Cajas'), h('div.list', r.shifts.map((x) => h('details', h('summary', h('span', x.name), ' ', x.state === 'open' ? tag(t('Open', 'Abierta'), 'warm') : variance(x.variance)), shiftBox(x))))) : '',
@@ -480,8 +482,8 @@ function settings(d) {
         fixed,
         hours,
         h('div.two', field('acceptMin', t('Minutes to answer an order', 'Minutos para responder un pedido'), { type: 'number', min: 2, max: 240, value: s.acceptMin, required: true, hint: t('After that the buyer gets everything back.', 'Después, quien compra recupera todo.') }), field('holdMin', t('Minutes you hold a ready order', 'Minutos que guardas un pedido listo'), { type: 'number', min: 10, max: 1440, value: s.holdMin, required: true })),
-        h('div.two', field('keepPct', t('Kept if a ready order is not collected, %', 'Se retiene si no recogen un pedido listo, %'), { type: 'number', min: 0, max: 50, value: s.keepPct, required: true, hint: t('Buyers see the exact amount before they order.', 'Quien compra ve el monto exacto antes de pedir.') }), field('minOrder', t('Smallest order', 'Pedido mínimo'), { type: 'money', value: s.minOrder || undefined })),
-        h('div.two', field('taxLabel', t('Name of the tax line', 'Nombre de la línea de impuesto'), { value: s.taxLabel, required: true, maxlength: 30 }), field('variance', t('Drawer difference that needs a second person', 'Diferencia de caja que necesita otra persona'), { type: 'money', value: s.variance, required: true })),
+        h('div.two', field('keepPct', t('Kept if not collected, %', 'Se retiene si no recogen, %'), { type: 'number', min: 0, max: 50, value: s.keepPct, required: true, hint: t('Only for a ready order. Buyers see the amount first.', 'Solo si el pedido está listo. Quien compra ve el monto antes.') }), field('minOrder', t('Smallest order', 'Pedido mínimo'), { type: 'money', value: s.minOrder || undefined })),
+        h('div.two', field('taxLabel', t('Name of the tax', 'Nombre del impuesto'), { value: s.taxLabel, required: true, maxlength: 30 }), field('variance', t('Cash gap limit', 'Límite de diferencia'), { type: 'money', value: s.variance, required: true, hint: t('Over this, a second person must sign.', 'Si se pasa, debe firmar otra persona.') })),
       ],
       t('Save', 'Guardar'),
       async ({ fixed: on, ...f }) => {
