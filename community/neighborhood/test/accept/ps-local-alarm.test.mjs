@@ -57,7 +57,9 @@ test('PS-LOCAL-ALARM: a funded $75 job records one decision, with a reason, for 
 
   const got = {};
   for (const p of [maya, far, gone, wary, night, teen, busy, twice, picky, online, silent, rosa]) got[p.handle] = await why(p, offer);
-  assert.deepEqual(got, { maya: 'told', faraway: 'area', gone: 'blocked', wary: 'blocked', nightowl: 'quiet', teen: 'eligible', busy: 'cap', twice: 'told', picky: 'pay', online: 'area', silent: 'none', rosa: 'own' });
+  assert.deepEqual(got, { maya: 'told', faraway: 'area', gone: 'unlisted', wary: 'blocked', nightowl: 'quiet', teen: 'eligible', busy: 'cap', twice: 'told', picky: 'pay', online: 'area', silent: 'none', rosa: 'own' });
+  assert.equal(w.engine.db.val('SELECT reason FROM alarm_log WHERE post=? AND who=?', offer, gone.person), 'blocked', 'the record keeps the real reason');
+  assert.doesNotMatch(JSON.stringify([await gone.view('alert.why', { ref: offer }), await gone.view('alerts')]), /block/i, 'and the blocked person is never shown it');
 
   // Two saved searches that both match make one alert.
   assert.equal((await twice.view('alerts')).log.find((l) => l.ref === offer).also, 1);
@@ -74,7 +76,7 @@ test('PS-LOCAL-ALARM: a funded $75 job records one decision, with a reason, for 
 
   // The person who posted sees how many, never who, and nothing that points to a block.
   const { startedAt, doneAt, ...reach } = await rosa.view('alert.reach', { ref: offer });
-  assert.deepEqual(reach, { sent: true, state: 'done', asked: 11, told: 2, waiting: 1, tooFar: 2, notAsked: 1, other: 5 });
+  assert.deepEqual(reach, { sent: true, state: 'done', asked: 11, told: null, waiting: null, tooFar: null, notAsked: null, other: 5 }, 'fewer than five is said as that, so nobody can be located by posting twice');
   assert.equal(doneAt, startedAt);
   await assert.rejects(maya.view('alert.reach', { ref: offer }), refused('NOT_FOUND'));
 
@@ -150,7 +152,8 @@ test('PS-LOCAL-ALARM: a crash between batches, and one after a batch landed, sti
   const { offer } = await rosa.do('work.post', local(w.clock));
 
   await w.engine.drain({ limit: 1 });
-  assert.equal((await rosa.view('alert.reach', { ref: offer })).told, 3);
+  assert.equal((await rosa.view('alert.reach', { ref: offer })).state, 'running');
+  assert.equal((await Promise.all(people.map((p) => alertsOf(p, offer)))).flat().length, 3);
   assert.equal(await why(people.find((p) => p.person === people.map((x) => x.person).sort().at(-1)), offer), 'soon');
   await w.restart();
   // The first batch had committed, but the process died before it could mark that delivery as finished.
@@ -164,8 +167,6 @@ test('PS-LOCAL-ALARM: a crash between batches, and one after a batch landed, sti
   await w.engine.drain({ limit: 1 });
   await people[0].do('work.claim', { offer: second.offer, digest: second.digest });
   await w.wait(0);
-  const reach = await rosa.view('alert.reach', { ref: second.offer });
-  assert.equal(reach.told, 3);
   let told = 0;
   for (const p of people) {
     const list = await alertsOf(p, second.offer);
@@ -255,7 +256,7 @@ test('PS-LOCAL-ALARM: reposting the same job, reopening pages and lost responses
   const last = await rosa.do('work.post', local(w.clock, { title: 'Sweep a porch' }));
   await w.wait(0);
   assert.equal(await why(maya, last.offer), 'none');
-  assert.equal((await rosa.view('alert.reach', { ref: last.offer })).asked, 0);
+  assert.equal((await rosa.view('alert.reach', { ref: last.offer })).asked, null);
   clean(w);
 });
 

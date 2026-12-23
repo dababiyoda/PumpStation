@@ -205,6 +205,9 @@ const validZone = (tz) => {
   }
 };
 
+/** Posting the same thing from several places must not reveal where one particular person is looking for work. */
+const enough = (n) => (n < 5 ? null : n);
+
 /** Plain reasons, in the second person. A block by the other side is never described as one. */
 const WHY = {
   told: ['It matched what you asked for, so you were told.', 'Coincidió con lo que pediste, así que te avisamos.'],
@@ -215,19 +218,21 @@ const WHY = {
   pay: ['It pays less than the minimum you set.', 'Paga menos que el mínimo que pusiste.'],
   following: ['You asked only for posts by people you follow.', 'Pediste solo publicaciones de personas que sigues.'],
   repeat: ['You were already told about the same thing from the same person that day.', 'Ya te habíamos avisado de lo mismo, de la misma persona, ese día.'],
-  blocked: ['It is not open to you.', 'No está abierta para ti.'],
+  blocked: ['You blocked the person who posted it.', 'Bloqueaste a quien la publicó.'],
+  unlisted: ['It is not listed right now.', 'No está en la lista en este momento.'],
   own: ['It is your own post.', 'Es tu propia publicación.'],
   filled: ['It filled before we could tell you, so you were not interrupted.', 'Se llenó antes de poder avisarte, así que no te interrumpimos.'],
   closed: ['It closed before we could tell you, so you were not interrupted.', 'Cerró antes de poder avisarte, así que no te interrumpimos.'],
 };
 const NOT_ASKED = { none: ['You have no alerts turned on.', 'No tienes avisos activados.'], late: ['You turned your alerts on after this was posted.', 'Activaste tus avisos después de esta publicación.'], soon: ['Alerts for this post are still going out.', 'Los avisos de esta publicación aún se están enviando.'], unpaid: ['Alerts are only sent when the money is already set aside.', 'Solo se envían avisos cuando el dinero ya está apartado.'] };
+/** The log says who was kept apart. The person who was blocked is never told so, in words or in the raw answer. */
+const tellable = (ctx, row) => (row.reason === 'blocked' && !ctx.db.get('SELECT 1 FROM social_blocks b JOIN feed f ON f.by=b.who WHERE b.by=? AND f.ref=?', row.who, row.post) ? 'unlisted' : row.reason);
 function explain(ctx, row) {
   if (row.reason === 'eligible') {
     const list = JSON.parse(row.missing);
     return { en: `It asks for something you have not confirmed: ${list.map((k) => REQUIREMENTS[k].en).join('; ')}.`, es: `Pide algo que no has confirmado: ${list.map((k) => REQUIREMENTS[k].es).join('; ')}.` };
   }
-  if (row.reason === 'blocked' && ctx.db.get('SELECT 1 FROM social_blocks b JOIN feed f ON f.by=b.who WHERE b.by=? AND f.ref=?', row.who, row.post)) return { en: 'You blocked the person who posted it.', es: 'Bloqueaste a quien la publicó.' };
-  const [en, es] = WHY[row.reason];
+  const [en, es] = WHY[tellable(ctx, row)];
   return { en, es };
 }
 
@@ -347,14 +352,14 @@ export default {
         const post = FEED.get(ctx.db, f.ref);
         need(post, 'NOT_FOUND', 'That post is gone.', 'Esa publicación ya no está.', { status: 404 });
         const row = ctx.db.get('SELECT * FROM alarm_log WHERE post=? AND who=?', f.ref, ctx.person);
-        if (row) return { reason: row.reason, state: row.state, until: row.until, also: row.also, missing: JSON.parse(row.missing), why: explain(ctx, row) };
+        if (row) return { reason: tellable(ctx, row), state: row.state, until: row.until, also: row.also, missing: JSON.parse(row.missing), why: explain(ctx, row) };
         const r = ctx.db.get('SELECT * FROM alarm_runs WHERE post=?', f.ref);
         const since = ctx.db.val('SELECT MIN(since) FROM alarm_searches WHERE who=? AND removed_at IS NULL', ctx.person);
         const key = since === null ? 'none' : !r ? 'unpaid' : since > r.started_at ? 'late' : 'soon';
         return { reason: key, state: 'none', until: null, also: 0, missing: [], why: { en: NOT_ASKED[key][0], es: NOT_ASKED[key][1] } };
       },
     },
-    /** For the person who posted: how many, never who. Private reasons are folded into one number. */
+    /** For the person who posted: how many, never who. Private reasons are folded into one number, and fewer than five is only ever said as that. */
     'alert.reach': {
       fields: { ref: S(3, 64) },
       run(ctx, f) {
@@ -363,8 +368,8 @@ export default {
         need(post?.by === ctx.actor, 'NOT_FOUND', 'That is not one of your posts.', 'Esa no es una de tus publicaciones.', { status: 404 });
         const r = db.get('SELECT * FROM alarm_runs WHERE post=?', f.ref);
         if (!r) return { sent: false };
-        const n = (sql) => db.val(`SELECT COUNT(*) FROM alarm_log WHERE post=? AND ${sql}`, f.ref);
-        return { sent: true, state: r.state, asked: r.seen, told: n('told_at IS NOT NULL'), waiting: n("state='waiting'"), tooFar: n("reason='area'"), notAsked: n("reason IN ('kind','pay','following')"), other: n("told_at IS NULL AND state<>'waiting' AND reason NOT IN ('area','kind','pay','following')"), startedAt: r.started_at, doneAt: r.done_at };
+        const n = (sql) => enough(db.val(`SELECT COUNT(*) FROM alarm_log WHERE post=? AND ${sql}`, f.ref));
+        return { sent: true, state: r.state, asked: enough(r.seen), told: n('told_at IS NOT NULL'), waiting: n("state='waiting'"), tooFar: n("reason='area'"), notAsked: n("reason IN ('kind','pay','following')"), other: n("told_at IS NULL AND state<>'waiting' AND reason NOT IN ('area','kind','pay','following')"), startedAt: r.started_at, doneAt: r.done_at };
       },
     },
   },

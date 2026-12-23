@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { run } from '../../console.mjs';
-import { HOUR, YBOR, job, town } from '../town.mjs';
+import { YBOR, job, town } from '../town.mjs';
 import { browsers } from './browsers.mjs';
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
@@ -61,7 +61,7 @@ test('three people meet through a post: alert, question, message, deal, thanks, 
   const post = new URL(rosa.url()).hash.slice(1);
   await has(maya, 'Clean two fish tanks');
   await has(maya, 'It matched what you asked for, so you were told.');
-  await has(rosa, '1 person who asked for posts like this was told.');
+  await has(rosa, 'Fewer than 5 people who asked for posts like this were told.');
 
   // Someone with no account opens the shared link and reads all of it.
   const visitor = await b.person();
@@ -115,6 +115,19 @@ test('three people meet through a post: alert, question, message, deal, thanks, 
   await leo.keyboard.press('Control+Enter');
   await has(rosa, 'Tengo mi propio cepillo.');
   assert.equal(await box.inputValue(), '');
+
+  // With no signal, a message waits on the phone and goes once when it returns.
+  await leo.ctx.setOffline(true);
+  await box.fill('También tengo guantes.');
+  await leo.tap('Enviar', '.social-say');
+  await leo.waitForSelector('.social-lines >> text=Esperando señal', { timeout: 30_000 });
+  assert.equal(await box.inputValue(), '', 'the words are not left to be sent twice');
+  await leo.ctx.setOffline(false);
+  await has(rosa, 'También tengo guantes.');
+  await leo.waitForFunction(() => !document.querySelector('.social-lines').textContent.includes('Esperando señal'));
+  assert.equal(await leo.locator('.social-line', { hasText: 'guantes' }).count(), 1);
+  assert.equal(await rosa.locator('.social-line', { hasText: 'guantes' }).count(), 1);
+  assert.ok(b.errors.splice(0).every((e) => /ERR_(INTERNET_DISCONNECTED|FAILED|NETWORK_CHANGED)/.test(e)), 'only the browser itself complained about the missing signal');
 
   // Maya takes the last spot. Leo's open copy of the post stops offering it.
   await leo.to(post);
@@ -227,15 +240,15 @@ test('a report becomes one person’s decision with reasons, and every page here
   w.clock.at = Date.now();
   const rosa = await w.phone('rosa', 'Rosa Vega', { usd: 400_00 });
   const leo = await w.phone('leo', 'Leo Park', { usd: 200_00, lang: 'es' });
-  await w.phone('mina', 'Mina Cole');
+  await Promise.all([w.phone('mina', 'Mina Cole'), w.phone('nora', 'Nora Diaz')]);
   const o = await rosa.do('work.post', job(w.clock, { title: 'Stack chairs' }));
   const bad = await leo.do('work.post', job(w.clock, { title: 'Front desk', scope: 'No single mothers. Women under 30 only.', amount: 5000 }));
   await leo.do('chat.say', { to: rosa.person, text: 'Hello. Is it far from the bus?' });
   await leo.do('alert.save', { name: 'Work', place: 'Ybor City', at: YBOR, within: 5000, kinds: ['job'], tz: 'America/New_York' });
-  await run(['grant', 'mina', 'reviewer'], { engine: w.engine, out: () => {} });
+  for (const who of ['mina', 'nora']) await run(['grant', who, 'reviewer'], { engine: w.engine, out: () => {} });
   const b = await browsers(t, w.url);
-  const [rp, mp, lp] = await Promise.all([b.person(), b.person({ width: 1280, height: 900 }), b.person({ lang: 'es-CO' })]);
-  await Promise.all([login(rp, 'rosa'), login(mp, 'mina'), login(lp, 'leo')]);
+  const [rp, mp, lp, np] = await Promise.all([b.person(), b.person({ width: 1280, height: 900 }), b.person({ lang: 'es-CO' }), b.person()]);
+  await Promise.all([login(rp, 'rosa'), login(mp, 'mina'), login(lp, 'leo'), login(np, 'nora')]);
   await lp.emulateMedia({ colorScheme: 'dark' });
 
   await rp.to('offer/' + bad.offer);
@@ -264,20 +277,47 @@ test('a report becomes one person’s decision with reasons, and every page here
   await rp.to('safety');
   await has(rp, 'A person looked and acted.');
 
+  // The second answer comes from someone else, who reads both sides and can only make it lighter.
+  await mp.to('desk');
+  await has(mp, 'Someone else must');
+  await np.to('desk');
+  await np.tap('Take it');
+  await has(np, 'Ya cambié el texto', 'dialog');
+  assert.deepEqual(await np.locator('dialog [name=outcome] option').allTextContents(), ['Nothing to limit', 'Tell them, without a limit', 'Limit it for a while']);
+  await np.locator('dialog [name=outcome]').selectOption('warn');
+  await fill(np, { why: 'Leave out who may apply. Say what the work needs instead.' });
+  await np.tap('Answer', 'dialog');
+  await has(lp, 'Leave out who may apply.');
+  await has(lp, 'Una observación, sin límite');
+
   const pages = ['near', 'chats', 'person/rosa', 'person/leo', 'people', 'alerts', 'safety', 'offer/' + o.offer];
   const faults = [];
+  const check = async (name, p) => {
+    if ((await p.overflow()) > 0) faults.push(`${name} scrolls sideways`);
+    await p.evaluate(AXE);
+    const { violations, passes } = await p.evaluate(() => globalThis.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] }));
+    assert.ok(passes.length > 5, 'the checks ran');
+    for (const v of violations) faults.push(`${name} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`);
+  };
   for (const [who, p, more] of [['rosa', rp, ['chat/leo']], ['mina', mp, ['desk']], ['leo', lp, ['chat/rosa', 'offer/' + bad.offer]]]) {
     for (const at of [...pages, ...more]) {
       await p.to(at);
-      if ((await p.overflow()) > 0) faults.push(`${who} ${at} scrolls sideways`);
-      await p.evaluate(AXE);
-      const { violations, passes } = await p.evaluate(() => globalThis.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] }));
-      assert.ok(passes.length > 5, 'the checks ran');
-      for (const v of violations) faults.push(`${who} ${at} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`);
+      await check(`${who} ${at}`, p);
     }
   }
+  for (const [p, at, name] of [[lp, 'near', 'Avísame de lo nuevo'], [rp, 'alerts', 'Set up an alert'], [rp, 'offer/' + bad.offer, 'Report'], [rp, 'offer/' + bad.offer, 'Ask a public question'], [rp, 'offer/' + bad.offer, 'Invite someone']]) {
+    await p.to(at);
+    await p.tap(name, '#main');
+    await p.waitForSelector('dialog[open]');
+    await check(`sheet: ${name}`, p);
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => !document.querySelector('dialog[open]'));
+  }
+  await lp.to('near');
+  await lp.getByRole('button', { name: 'Mapa' }).click();
+  await lp.waitForSelector('.near-mark');
+  await check('map', lp);
   assert.deepEqual(faults, []);
   assert.deepEqual(b.errors, []);
   assert.deepEqual(w.engine.audit().problems, []);
-  await w.wait(HOUR);
 });

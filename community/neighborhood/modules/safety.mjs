@@ -107,7 +107,7 @@ function paysFirst(text) {
   return PAY_FIRST.some((re) => [...t.matchAll(re)].some((m) => demands(t, m)));
 }
 /** A web address or an email address, including the usual spelled-out forms. */
-const LINK = /https?:|www\.|[\w.-]+@[\w-]+\.\w|\b[a-z0-9-]{2,}(?:\.|\[\.\]|\(\.\)|\s?[[(]?(?:dot|punto)[\])]?\s?)(?:com|net|org|io|co|ly|app|info|xyz|link|site|online|shop|store|biz|gg|ru|cn|tk|top|club|live|dev|page|tv|ai|mx)\b|\b[a-z0-9-]{2,}\.(?:me|to|us|es|cc)\//;
+const LINK = /https?:|www\.|[\w.-]+@[\w-]+\.\w|\b[a-z0-9-]{2,}(?:\.|\[\.\]|\(\.\)|\s?[[(]?(?:dot|punto)[\])]?\s?)(?:com|net|org|io|co|ly|app|info|xyz|link|site|online|shop|store|biz|gg|ru|cn|tk|top|club|live|dev|page|tv|ai|mx)\b|\b[a-z0-9-]{2,}\.(?:me|to|us|es|cc)\/|\w\s\.\s?(?:com|net|org)\b/;
 export const hasLink = (text) => LINK.test(plain(text));
 
 /* Blocks ------------------------------------------------------------------------------------------------ */

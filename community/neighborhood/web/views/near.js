@@ -109,7 +109,8 @@ function map(posts, pick) {
   const xy = (p) => [W / 2 + (p.lon - c.lon) * squeeze * k, H / 2 - (p.lat - c.lat) * k];
   // Names sit under their point, so a mark on the same place does not cover them.
   const names = [];
-  for (const [name, lat, lon] of PLACES) {
+  for (const [name, lat, lon] of [...spots.map((s) => [s.list[0].area, s.lat, s.lon]), ...PLACES]) {
+    if (!name || names.some((n) => n.name === name)) continue;
     const [x, y] = xy({ lat, lon });
     const wide = name.length * 6.5;
     if (x > wide && x < W - wide && y > 10 && y < H - 56 && names.every((n) => Math.abs(n.x - x) > n.wide + wide || Math.abs(n.y - y) > 30)) names.push({ name, x, y, wide });

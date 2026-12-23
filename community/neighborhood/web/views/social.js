@@ -44,6 +44,8 @@ const report = (subject, title, { block } = {}) =>
       }
     )
   );
+/** A small button beside someone's words. */
+const flag = (id, title, text, by) => (state.me?.signedIn ? h('button.social-flag', { type: 'button', onclick: () => report(id, title, { block: by?.name }), 'aria-label': `${title}: “${text.slice(0, 40)}”` }, icon('flag')) : '');
 async function block(c) {
   const yes = await confirm(
     t(`Block ${c.name}?`, `¿Bloquear a ${c.name}?`),
@@ -80,7 +82,7 @@ async function chats() {
   const line = (x) => h('a.item.social-chat', { href: '#chat/' + x.card.handle, class: x.unread ? 'new' : '' }, avatar(x.card), h('span', h('b', x.card.name), h('small', x.last.mine ? t('You: ', 'Tú: ') : '', (state.lang === 'es' && x.last.es) || x.last.text || t('Not shown', 'No se muestra'))), h('span.social-when', h('small', until(x.last.at, c.now)), x.unread ? tag(t(`${x.unread} new`, `${x.unread} ${x.unread === 1 ? 'nuevo' : 'nuevos'}`), 'hot') : x.blocked ? tag(t('Blocked', 'Bloqueado')) : x.state === 'request' ? tag(t('Waiting', 'En espera')) : ''));
   return page(
     t('Messages', 'Mensajes'),
-    c.requests.length ? section(t('New people who wrote to you', 'Personas nuevas que te escribieron'), h('p.muted', t('Open one to read it. They only know you answered if you answer.', 'Abre uno para leerlo. Solo sabrán que lo viste si respondes.')), h('div.list', c.requests.map(line))) : '',
+    c.requests.length ? section(t('New people who wrote to you', 'Personas nuevas que te escribieron'), h('p.muted', t('Open one to read it. They are not told that you read it.', 'Abre uno para leerlo. Nadie les avisa que lo leíste.')), h('div.list', c.requests.map(line))) : '',
     c.list.length ? h('div.list', c.list.map(line)) : c.requests.length ? '' : empty('message-circle', t('No messages yet', 'Aún no hay mensajes'), t('Open a post or a person and choose Message. Deals are never changed by a message.', 'Abre una publicación o a una persona y elige Mensaje. Un mensaje nunca cambia un trato.'), link(t('Look near you', 'Mirar cerca'), 'near')),
     c.setAside ? h('p.muted', t(`${c.setAside} set aside. They were not told.`, `${c.setAside} apartados. No se les avisó.`)) : '',
     h('p.foot', link(t('Who can write to you', 'Quién puede escribirte'), 'safety', { ic: 'shield' }))
@@ -97,6 +99,7 @@ async function chat({ id, about }) {
 }
 function conversation(key, first, about) {
   const shown = new Map();
+  const waiting = [];
   let c = first;
   let seen = 0;
   const top = h('div.social-top');
@@ -107,18 +110,19 @@ function conversation(key, first, about) {
   const say = async () => {
     const text = box.value.trim();
     if (!text) return box.focus();
+    const sent = () => ((box.value = ''), drafts.set(first.card.id, ''), box.focus());
     try {
       const r = await act('chat.say', { to: c.card.id, text, ...(topic.value && { about: topic.value }) });
       if (r.waiting) toast(t('Sent. You can write again when they answer.', 'Enviado. Puedes volver a escribir cuando responda.'));
     } catch (e) {
       // Without a code it is already stored on this phone and will go once. Keeping the words would send them twice.
       if (e.code) throw e;
+      waiting.push({ text, el: list.appendChild(h('li.mine', h('div.social-line', h('p.body', text)), h('small', icon('clock'), ' ', t('Waiting for a signal', 'Esperando señal')))) });
       toast(message(e), 'bad');
+      return sent();
     }
-    box.value = '';
-    drafts.set(first.card.id, '');
+    sent();
     refresh();
-    box.focus();
   };
   const send = btn(t('Send', 'Enviar'), say, { kind: 'primary', ic: 'send' });
   const start = h('button.x', { type: 'button', 'aria-label': t('Start something together', 'Empezar algo juntos'), onclick: () => together(c.card) }, icon('plus'));
@@ -149,6 +153,8 @@ function conversation(key, first, about) {
         const was = shown.get(m.seq);
         if (was?.sig === JSON.stringify(m)) continue;
         const el = place(m);
+        const mine = m.mine ? waiting.findIndex((x) => x.text === m.text) : -1;
+        if (mine >= 0) waiting.splice(mine, 1)[0].el.remove();
         if (was) was.el.replaceWith(el);
         else {
           list.append(el);
@@ -211,7 +217,7 @@ function bubble(m, c) {
     'li',
     { class: m.mine ? 'mine' : '' },
     h('div.social-line', about, m.held ? h('p.muted', icon('eye-off'), ' ', t('Not shown. A reviewer limited this message.', 'No se muestra. Una persona limitó este mensaje.')) : said(m.text, m.lang)),
-    h('span.social-meta', stamp, m.mine || m.held ? '' : h('button.social-flag', { type: 'button', onclick: () => report(m.id, t('Report this message', 'Reportar este mensaje'), { block: c.blocked ? null : c.card.name }), 'aria-label': t(`Report the message “${m.text.slice(0, 40)}”`, `Reportar el mensaje «${m.text.slice(0, 40)}»`) }, icon('flag'))),
+    h('span.social-meta', stamp, m.mine || m.held ? '' : flag(m.id, t('Report this message', 'Reportar este mensaje'), m.text, c.blocked ? null : c.card)),
     ...warnings(m.warn)
   );
 }
@@ -269,7 +275,7 @@ const words = (r, about) =>
     said(r.text, r.lang),
     h('small', h('a.social-link', { href: '#' + person(r.by) }, r.by.name), ` · ${KIND()[r.kind] ?? t('Deal', 'Trato')} · ${until(r.at)}${r.editedAt ? t(' · changed ', ' · cambiada ') + until(r.editedAt) : ''}`),
     r.reply ? h('p.social-reply', icon('reply'), ' ', r.reply, r.editedAt > r.repliedAt ? h('small', ' ' + t('Written before the last change.', 'Escrita antes del último cambio.')) : '') : '',
-    about ? h('div.social-act', btn(r.reply ? t('Change your reply', 'Cambiar tu respuesta') : t('Reply', 'Responder'), () => reply(r), { kind: 'small' })) : ''
+    r.mine ? '' : h('div.social-act', about ? btn(r.reply ? t('Change your reply', 'Cambiar tu respuesta') : t('Reply', 'Responder'), () => reply(r), { kind: 'small' }) : '', flag(r.id, t('Report these words', 'Reportar estas palabras'), r.text, about ? r.by : null))
   );
 const reply = (r) => sheet(t('Reply in public', 'Responder en público'), (close) => form([h('p.body', `“${r.text}”`), field('text', t('Your reply', 'Tu respuesta'), { type: 'area', value: r.reply, required: true, maxlength: 400 })], t('Publish', 'Publicar'), async (f) => (await act('recommend.reply', { recommendation: r.id, text: f.text }), close(), refresh())));
 
@@ -330,11 +336,17 @@ offerExtras.push(async (o) => {
       p.open ? btn(t('Invite someone', 'Invitar a alguien'), need(() => invite(o.id)), { ic: 'user-plus', kind: 'small' }) : '',
       p.own ? '' : btn(t('Report', 'Reportar'), need(() => report(o.id, t('Report this post', 'Reportar esta publicación'), { block: p.by.name })), { ic: 'flag', kind: 'small text' })
     ),
-    reach?.sent && !p.held ? section(t('Who was told', 'A quién se avisó'), h('p', icon('bell-ring'), ' ', reach.told ? t(`${count(reach.told, 'person', 'people')} who asked for posts like this ${reach.told === 1 ? 'was' : 'were'} told.`, `Se avisó a ${count(reach.told, 'persona', 'personas')} que ${reach.told === 1 ? 'pidió' : 'pidieron'} publicaciones así.`) : reach.state === 'running' ? t('Alerts are going out now.', 'Los avisos están saliendo ahora.') : t('Nobody nearby has asked for posts like this yet. It still shows in the list.', 'Nadie cerca ha pedido publicaciones así todavía. De todos modos aparece en la lista.')), reach.asked ? h('details', h('summary', t('Everyone who has alerts on', 'Todas las personas con avisos activados')), facts([[t('Told', 'Avisadas'), String(reach.told)], [t('Waiting for quiet hours to end', 'Esperan a que termine su horario de silencio'), String(reach.waiting)], [t('Too far away', 'Muy lejos'), String(reach.tooFar)], [t('Asked for something else', 'Pidieron otra cosa'), String(reach.notAsked)], [t('Other reasons', 'Otros motivos'), String(reach.other)]]), h('p.muted', t('You see numbers, never names.', 'Ves números, nunca nombres.'))) : '') : '',
+    reach?.sent && !p.held
+      ? section(
+          t('Who was told', 'A quién se avisó'),
+          h('p', icon('bell-ring'), ' ', reach.told ? t(`${reach.told} people who asked for posts like this were told.`, `Se avisó a ${reach.told} personas que pidieron publicaciones así.`) : reach.state === 'running' ? t('Alerts are going out now.', 'Los avisos están saliendo ahora.') : t('Fewer than 5 people who asked for posts like this were told. It is in the list for everyone.', 'Se avisó a menos de 5 personas que pidieron publicaciones así. Está en la lista para todos.')),
+          h('details', h('summary', t('Everyone who has alerts on', 'Todas las personas con avisos activados')), facts([[t('Told', 'Avisadas'), reach.told], [t('Waiting for quiet hours to end', 'Esperan a que termine su horario de silencio'), reach.waiting], [t('Too far away', 'Muy lejos'), reach.tooFar], [t('Asked for something else', 'Pidieron otra cosa'), reach.notAsked], [t('Other reasons', 'Otros motivos'), reach.other]].map(([k, n]) => [k, n ?? t('Fewer than 5', 'Menos de 5')])), h('p.muted', t('You see numbers, never names, and small numbers are not exact so nobody can be found by them.', 'Ves números, nunca nombres, y los números pequeños no son exactos para que nadie pueda ser identificado.')))
+        )
+      : '',
     section(
       t('Questions', 'Preguntas'),
       h('p.muted', t('Everyone can read these. They never change the deal.', 'Todos pueden leerlas. Nunca cambian el trato.')),
-      asks ? h('ul.evidence', p.questions.map((q) => h('li', said(q.text, q.lang), h('small', h('a.social-link', { href: '#' + person(q.by) }, q.by.name), ' · ', until(q.at)), q.answer ? h('p.social-reply', icon('reply'), ' ', h('b', p.by.name + ': '), q.answer) : '', p.own ? btn(q.answer ? t('Change the answer', 'Cambiar la respuesta') : t('Answer', 'Responder'), () => answer(q), { kind: 'small' }) : '', q.mine ? btn(t('Take it back', 'Retirar'), async () => (await act('post.unask', { question: q.id }), refresh()), { kind: 'small text' }) : ''))) : '',
+      asks ? h('ul.evidence', p.questions.map((q) => h('li', said(q.text, q.lang), h('small', h('a.social-link', { href: '#' + person(q.by) }, q.by.name), ' · ', until(q.at)), q.answer ? h('p.social-reply', icon('reply'), ' ', h('b', p.by.name + ': '), q.answer) : '', ...warnings(q.warn), h('div.social-act', p.own ? btn(q.answer ? t('Change the answer', 'Cambiar la respuesta') : t('Answer', 'Responder'), () => answer(q), { kind: 'small' }) : '', q.mine ? btn(t('Take it back', 'Retirar'), async () => (await act('post.unask', { question: q.id }), refresh()), { kind: 'small text' }) : flag(q.id, t('Report this question', 'Reportar esta pregunta'), q.text, q.by))))) : '',
       !p.own && p.open ? h('div.actions', btn(t('Ask a public question', 'Hacer una pregunta pública'), need(() => ask(o.id)), { ic: 'message-circle-question-mark', kind: 'small' })) : ''
     ),
     why && !['none', 'late', 'unpaid'].includes(why.reason) ? h('p.muted', icon('bell'), ' ', t('Your alerts: ', 'Tus avisos: '), t(why.why.en, why.why.es), ' ', link(t('Change', 'Cambiar'), 'alerts', { kind: 'text small' })) : '',
@@ -479,7 +491,7 @@ async function alerts() {
 }
 
 /* ---------- safety: what happened to your things, and what became of your reports ---------- */
-const THING = () => ({ post: t('Your post', 'Tu publicación'), message: t('Your message', 'Tu mensaje'), person: t('Your account', 'Tu cuenta') });
+const THING = () => ({ post: t('Your post', 'Tu publicación'), message: t('Your message', 'Tu mensaje'), person: t('Your account', 'Tu cuenta'), question: t('Your question', 'Tu pregunta'), recommendation: t('Your recommendation', 'Tu recomendación') });
 const appeal = (c) => sheet(t('Ask another person to look', 'Pedir que lo vea otra persona'), (close) => form([h('p', t('Someone who has not seen it before decides within three days. It can only get better for you. If nobody answers in time, the limit ends.', 'Decide en tres días alguien que no lo ha visto. Solo puede mejorar para ti. Si nadie responde a tiempo, el límite termina.')), field('note', t('What did they miss?', '¿Qué no tuvieron en cuenta?'), { type: 'area', required: true, minlength: 10, maxlength: 1000 })], t('Ask again', 'Pedir otra revisión'), async (f) => (await act('safety.appeal', { case: c.id, note: f.note }), close(), refresh())));
 async function safety() {
   const [s, b, { writes }] = await Promise.all([view('safety.mine'), view('blocked'), view('chats')]);
@@ -497,12 +509,12 @@ async function safety() {
 deskPanels.push(async (roles) => {
   if (!roles.includes('reviewer')) return null;
   const { list, now } = await view('safety.queue', {}, null);
-  const what = { post: t('Post', 'Publicación'), message: t('Private message', 'Mensaje privado'), person: t('Account', 'Cuenta') };
+  const what = { post: t('Post', 'Publicación'), message: t('Private message', 'Mensaje privado'), person: t('Account', 'Cuenta'), question: t('Public question', 'Pregunta pública'), recommendation: t('Recommendation', 'Recomendación') };
   const line = (c) => [c.round === 2 ? t('Asked again', 'Segunda revisión') : '', c.source === 'words' ? t('Found by its words', 'Detectado por sus palabras') : '', c.reports ? t(`${count(c.reports, 'report', 'reports')}, ${c.newAccounts} from new accounts, ${c.dealtWithThem} from people who had a deal with them`, `${count(c.reports, 'reporte', 'reportes')}, ${c.newAccounts} de cuentas nuevas, ${c.dealtWithThem} de personas que tuvieron un trato`) : '', c.held ? t('limited now', 'con límite ahora') : '', c.dueAt > now ? t(`answer ${until(c.dueAt)}`, `responder ${until(c.dueAt)}`) : t('late', 'con retraso')].filter(Boolean).join(' · ');
   return section(
     t('Reports and appeals', 'Reportes y apelaciones'),
     list.length
-      ? h('div.list', list.map((c) => h('div.item', icon(c.kind === 'message' ? 'message-circle' : c.kind === 'person' ? 'user' : 'megaphone'), h('span', what[c.kind], h('small', line(c))), c.conflict ? tag(t('Someone else must', 'Debe verlo otra persona')) : c.taken && !c.mine ? tag(t('Taken', 'Tomado')) : btn(c.mine ? t('Open', 'Abrir') : t('Take it', 'Tomarlo'), async () => (await act('safety.take', { case: c.id }, { as: null }), judge(c.id)), { kind: 'small primary' }))))
+      ? h('div.list', list.map((c) => h('div.item', icon({ message: 'message-circle', person: 'user', question: 'message-circle-question-mark', recommendation: 'quote' }[c.kind] ?? 'megaphone'), h('span', what[c.kind], h('small', line(c))), c.conflict ? tag(t('Someone else must', 'Debe verlo otra persona')) : c.taken && !c.mine ? tag(t('Taken', 'Tomado')) : btn(c.mine ? t('Open', 'Abrir') : t('Take it', 'Tomarlo'), async () => (await act('safety.take', { case: c.id }, { as: null }), judge(c.id)), { kind: 'small primary' }))))
       : h('p.muted', t('Nothing is waiting.', 'No hay nada pendiente.'))
   );
 });

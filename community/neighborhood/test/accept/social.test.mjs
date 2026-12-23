@@ -104,7 +104,7 @@ test('only someone who finished a deal can recommend, once per deal, and the oth
 test('someone new gets one short message with no link, a few a day, until the other person answers', async (t) => {
   const w = await town(t);
   const [maya, rosa, ...crowd] = await phones(w, 'maya', 'rosa', 'nora', 'nico', 'nina', 'noel', 'nuri');
-  for (const link of ['Look at www.example.com', 'my site: example.com', 'write to me@example.org', 'example (dot) com', 'exámple.com/job', 'e\u200bxample.com'])
+  for (const link of ['Look at www.example.com', 'my site: example.com', 'write to me@example.org', 'example (dot) com', 'example . com', 'exámple.com/job', 'e\u200bxample.com'])
     await assert.rejects(say(maya, rosa, link), refused('LINK'), link);
   await assert.rejects(say(maya, rosa, 'x'.repeat(401)), refused('INPUT'));
 
@@ -165,6 +165,7 @@ test('a block stops contact, claims and invitations both ways without saying so,
   const [rosa, maya, leo, noah, ines] = await phones(w, 'rosa', 'maya', 'leo', 'noah', 'ines');
   w.role(noah.person, 'reviewer');
   w.role(ines.person, 'reviewer');
+  const old = await deal(w, rosa, maya);
   const live = await started(w, rosa, maya, { amount: 5000 });
   const applied = await rosa.do('work.post', small(w.clock, { title: 'Pick someone', policy: 'draw', drawMinutes: 5 }));
   await maya.do('work.apply', { offer: applied.offer, digest: applied.digest });
@@ -189,6 +190,9 @@ test('a block stops contact, claims and invitations both ways without saying so,
   const crew = await leo.do('work.post', small(w.clock, { title: 'Two people', amount: 2000 }));
   await assert.rejects(maya.do('work.claim', { offer: crew.offer, digest: crew.digest, crew: [{ who: maya.person, amount: 1000 }, { who: rosa.person, amount: 1000 }] }), refused('NOT_TAKING'));
 
+  // Nor can someone keep writing on her public page about an old deal. What was said before stays, and she can answer it.
+  await assert.rejects(maya.do('recommend.write', { agreement: old, text: 'You know why I am writing this.' }), refused('NOT_TAKING'));
+
   // Her posts simply are not in the other person's list. The count gives no reason that points to a block.
   const list = await maya.view('feed', {});
   assert.ok(!list.list.some((x) => x.by === rosa.person));
@@ -209,7 +213,7 @@ test('a block stops contact, claims and invitations both ways without saying so,
   await maya.do('agreement.appeal', { agreement: live.agreement, reason: 'The hose was broken and I said so.' });
   await ines.do('case.take', { agreement: live.agreement });
   await ines.do('case.decide', { agreement: live.agreement, awards: [{ who: maya.person, amount: 3000 }], explanation: 'She reported the broken hose before the finish time.' });
-  assert.equal((await maya.view('money')).balances.USD.available, 200_00 + 50_00);
+  assert.equal((await maya.view('money')).balances.USD.available, 200_00 + 10_00 + 50_00);
   await assert.rejects(say(maya, rosa, 'Thanks', { about: live.agreement }), refused('NOT_FOUND'), 'the line closes with the deal');
 
   // Declining the old offer returns the money it held, and unblocking opens things again.
@@ -372,8 +376,16 @@ test('questions stay public, invitations arrive as cards, and a shared post open
   const [rosa, maya, leo] = await phones(w, 'rosa', 'maya', 'leo');
   const { offer } = await rosa.do('work.post', small(w.clock));
   const { question } = await maya.do('post.ask', { ref: offer, text: 'Is there parking?' });
+
+  // Three waiting on one post, and twenty a day in all, so questions cannot become a way to fill every page.
+  const more = await Promise.all(Array.from({ length: 7 }, (_, i) => rosa.do('work.post', small(w.clock, { title: `Small job ${i}` }))));
+  const asked = await Promise.all(more.flatMap((o) => [1, 2, 3].map((n) => leo.do('post.ask', { ref: o.offer, text: `Question ${n}?` }).then(() => 'sent', (e) => e.code))));
+  assert.deepEqual([asked.filter((x) => x === 'sent').length, asked.filter((x) => x === 'LIMIT').length], [20, 1]);
+  await assert.rejects(leo.do('post.ask', { ref: offer, text: 'One more?' }), refused('LIMIT'));
   await assert.rejects(leo.do('post.answer', { question, text: 'Yes' }), refused('NOT_FOUND'));
   await assert.rejects(rosa.do('post.ask', { ref: offer, text: 'Asking myself' }), refused('SAME_PARTY'));
+  await rosa.do('post.answer', { question, text: 'Yes. Zelle me $20 first to hold it.' });
+  assert.deepEqual((await about(maya, offer)).questions[0].warn.map((x) => x.key), ['outside'], 'an answer is where a post can hide what its text does not say');
   await rosa.do('post.answer', { question, text: 'Yes, behind the shop.' });
   const visitor = new Phone(w.url);
   const open = await about(visitor, offer);

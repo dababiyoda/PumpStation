@@ -37,6 +37,8 @@
 .social-about .icon { width: 15px; height: 15px; }
 .social-meta { display: flex; align-items: center; }
 .social-flag { display: grid; place-items: center; width: 44px; height: 44px; margin: -10px 0; color: var(--sub); }
+.social-act .social-flag { margin: 0 0 0 -14px; }
+.social-act .btn + .social-flag { margin: 0; }
 .social-flag .icon { width: 15px; height: 15px; }
 .social-warn { background: var(--warm); color: var(--warm-ink); }
 .social-say { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 5; display: grid; gap: 8px; padding: 10px 0 12px; background: var(--bg); }
@@ -63,5 +65,5 @@
 .social-subject { outline: 2px solid var(--warm-ink); }
 .social-lang { display: inline-flex; gap: 5px; align-items: center; }
 .social-lang .icon { width: 14px; height: 14px; }
-.social-act { margin-top: 10px; }
+.social-act { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 10px; }
 .social-wrap { flex-wrap: wrap; overflow: visible; }

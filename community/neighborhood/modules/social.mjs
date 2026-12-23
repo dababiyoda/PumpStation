@@ -14,6 +14,7 @@ import { VOICE, blocked, checkAccount, hasLink, holdOn, liveDeals, notTaking, wa
  */
 const FIRST_LENGTH = 400;
 const NEW_PEOPLE_PER_DAY = 5;
+const QUESTIONS_PER_DAY = 20;
 const migrations = [
   {
     id: 'social-001',
@@ -28,7 +29,7 @@ CREATE TABLE dm_messages(seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, threa
 CREATE INDEX dm_messages_thread ON dm_messages(thread,seq);
 CREATE UNIQUE INDEX dm_messages_card ON dm_messages(thread,by,card,about) WHERE kind='card';
 CREATE TABLE dm_seen(thread TEXT NOT NULL REFERENCES dm_threads(id), person TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY(thread,person)) STRICT;
-CREATE TABLE post_questions(id TEXT PRIMARY KEY, ref TEXT NOT NULL, by TEXT NOT NULL REFERENCES principals(id), text TEXT NOT NULL, lang TEXT NOT NULL, at INTEGER NOT NULL, answer TEXT, answered_at INTEGER, removed_at INTEGER) STRICT;
+CREATE TABLE post_questions(id TEXT PRIMARY KEY, ref TEXT NOT NULL, by TEXT NOT NULL REFERENCES principals(id), person TEXT NOT NULL REFERENCES principals(id), text TEXT NOT NULL, lang TEXT NOT NULL, at INTEGER NOT NULL, answer TEXT, answered_at INTEGER, removed_at INTEGER) STRICT;
 CREATE INDEX post_questions_ref ON post_questions(ref);
 CREATE INDEX post_questions_by ON post_questions(by,at);
 CREATE TABLE recommendations(id TEXT PRIMARY KEY, agreement TEXT NOT NULL REFERENCES agreements(id), by TEXT NOT NULL REFERENCES principals(id), about TEXT NOT NULL REFERENCES principals(id), text TEXT NOT NULL, lang TEXT NOT NULL, at INTEGER NOT NULL, edited_at INTEGER, reply TEXT, replied_at INTEGER, removed_at INTEGER, UNIQUE(agreement,by), CHECK(by<>about)) STRICT;
@@ -295,8 +296,9 @@ const peopleCommands = {
       if (blocked(ctx, ctx.actor, row.by)) notTaking(ctx);
       need(!hasLink(f.text), 'LINK', 'Public questions cannot include links or email addresses.', 'Las preguntas públicas no pueden incluir enlaces ni correos.', { status: 400 });
       need(db.val('SELECT COUNT(*) FROM post_questions WHERE ref=? AND by=? AND answer IS NULL AND removed_at IS NULL', f.ref, ctx.actor) < 3, 'LIMIT', 'You already have three questions waiting here.', 'Ya tienes tres preguntas esperando aquí.', { status: 429 });
+      need(db.val('SELECT COUNT(*) FROM post_questions WHERE person=? AND at>?', ctx.person, ctx.now - DAY) < QUESTIONS_PER_DAY, 'LIMIT', `You can ask ${QUESTIONS_PER_DAY} public questions a day.`, `Puedes hacer ${QUESTIONS_PER_DAY} preguntas públicas por día.`, { status: 429 });
       const question = id('qu');
-      db.run('INSERT INTO post_questions(id,ref,by,text,lang,at) VALUES(?,?,?,?,?,?)', question, f.ref, ctx.actor, f.text, langOf(ctx, f.text), ctx.now);
+      db.run('INSERT INTO post_questions(id,ref,by,person,text,lang,at) VALUES(?,?,?,?,?,?,?)', question, f.ref, ctx.actor, ctx.person, f.text, langOf(ctx, f.text), ctx.now);
       for (const h of readers(db, row.by)) ctx.notify(h, f.ref, 'question', `Someone asked about “${row.title}”. Your answer will be public.`, `Alguien preguntó por «${row.title}». Tu respuesta será pública.`);
       ctx.touch('*');
       ctx.emit({ question });
@@ -341,6 +343,7 @@ const peopleCommands = {
       const about = f.about ?? (g.payer === me ? g.performer : g.payer);
       need(about !== me && db.get("SELECT 1 FROM parties WHERE agreement=? AND who=? AND role IN ('payer','performer','payee')", g.id, about), 'NOT_DONE', 'That person was not part of this deal.', 'Esa persona no fue parte de este trato.', { status: 403 });
       need(!P.humans(db, about).some((h) => P.humans(db, me).includes(h)), 'SAME_PARTY', 'You cannot recommend yourself or an organization you belong to.', 'No puedes recomendarte a ti ni a una organización de la que haces parte.', { status: 403 });
+      if (blocked(ctx, me, about)) notTaking(ctx);
       need(!hasLink(f.text), 'LINK', 'Recommendations cannot include links.', 'Las recomendaciones no pueden incluir enlaces.', { status: 400 });
       const was = db.get('SELECT * FROM recommendations WHERE agreement=? AND by=?', g.id, me);
       need(!was || was.about === about, 'ALREADY', 'You already recommended someone from this deal.', 'Ya recomendaste a alguien de este trato.');
@@ -507,7 +510,7 @@ const views = {
         held: c && { until: c.hold_until, auto: !!c.auto },
         saved: !!ctx.person && !!db.get('SELECT 1 FROM social_saves WHERE who=? AND ref=?', ctx.person, row.ref),
         standing: !ctx.actor ? 'visitor' : own ? 'self' : standing(ctx, row.by),
-        questions: db.all(`SELECT * FROM post_questions WHERE ref=? AND ${SHOWN} ORDER BY at,rowid LIMIT 100`, row.ref, ctx.now).map((q) => ({ id: q.id, by: P.card(db, q.by), mine: q.by === ctx.actor, text: q.text, lang: q.lang, at: q.at, answer: q.answer, answeredAt: q.answered_at })),
+        questions: db.all(`SELECT * FROM post_questions WHERE ref=? AND ${SHOWN} ORDER BY at,rowid LIMIT 100`, row.ref, ctx.now).map((q) => ({ id: q.id, by: P.card(db, q.by), mine: q.by === ctx.actor, text: q.text, lang: q.lang, at: q.at, answer: q.answer, answeredAt: q.answered_at, warn: own ? [] : watch(q.answer ?? '') })),
       };
     },
   },
