@@ -18,7 +18,7 @@ const CHICKEN = ['0.0'];
 async function order(buyer, shop, lines, more = {}) {
   const f = { shop, lines, tip: 0, note: '', ...more };
   const q = await buyer.view('shop.quote', f);
-  return { q, send: (digest = q.digest) => buyer.do('shop.order', { ...f, digest }) };
+  return { q, send: () => buyer.do('shop.order', { ...f, seenAt: q.seenAt, digest: q.digest }) };
 }
 const place = async (...a) => (await (await order(...a)).send()).order;
 const money = async (p, as) => (await p.view('money', {}, as)).balances.USD?.available ?? 0;
@@ -98,6 +98,10 @@ test('a price that changes during checkout is never charged under the old yes', 
   const again = await order(sam, s.shop, [{ item: s.water, qty: 1 }]);
   assert.notEqual(again.q.digest, q.digest);
   await again.send();
+  // A phone that was offline all afternoon does not order lunch at dinner time.
+  const kept = await order(sam, s.shop, [{ item: s.water, qty: 1 }]);
+  w.skip(15 * MIN);
+  await assert.rejects(kept.send(), refused('STALE'));
   // The tax label and the tip are part of what the buyer agrees to as well.
   const { key } = await rosa.do('shop.charge', { reason: 'Two waters', amount: 400, tax: 30 }, { as: s.shop });
   const { input } = await look(sam, key);
@@ -301,7 +305,15 @@ test('a refund twice, a refund after closing, and a refund the shop cannot cover
   await rosa.do('money.test_deposit', { amount: 2000 }, as);
   await rosa.do('shop.refund', { sale: two, amount: 1000, before: 0, reason: 'Sorry', ask: ask.id }, as);
   assert.equal((await sam.view('shop.receipt', { sale: two })).asks[0].state, 'returned');
-  assert.equal(await money(sam), 9000);
+  // A request nobody answers is not forgotten: the shop is reminded and the buyer is told the truth.
+  const more = await rosa.do('shop.charge', { reason: 'Soup', amount: 700 }, as);
+  const { sale: soup } = await sam.do('shop.charge_pay', (await look(sam, more.key)).input);
+  await sam.do('shop.refund_ask', { sale: soup, amount: 700, reason: 'It was cold inside' });
+  await w.wait(3 * DAY);
+  assert.ok((await sam.view('notices')).list.some((n) => /has not answered your refund request/.test(n.en) && n.ref === soup));
+  const { id: late } = (await rosa.view('shop.sales', {}, s.shop)).asks[0];
+  await rosa.do('shop.refund_decline', { ask: late, answer: 'It was hot when it left the counter' }, as);
+  assert.equal(await money(sam), 9000 - 700);
   clean(w);
 });
 
@@ -550,6 +562,16 @@ test('members see a real lower price, privately, and age-limited items fail clos
   const adult = await order(kid, s.shop, [{ item: beer, qty: 1 }]);
   await assert.rejects(adult.send(), refused('ADULT'));
   await (await order(kid, s.shop, [{ item: s.water, qty: 1 }])).send();
+  clean(w);
+});
+
+test('changing one shop setting leaves every other setting as it was', async (t) => {
+  const w = await town(t);
+  const rosa = await w.phone('rosa', 'Rosa');
+  const s = await cart(w, rosa, 'rosatacos', { minOrder: 1500, keepPct: 40, acceptMin: 25 });
+  await rosa.do('shop.settings', { taxLabel: 'City tax' }, { as: s.shop });
+  const { settings } = await rosa.view('shop.desk', {}, s.shop);
+  assert.deepEqual([settings.taxLabel, settings.minOrder, settings.keepPct, settings.acceptMin, settings.spot, settings.tz], ['City tax', 1500, 40, 25, CART.spot, CART.tz]);
   clean(w);
 });
 

@@ -127,7 +127,7 @@ export function relist(ctx, item) {
   const amount = i.price + i.tax;
   const state = items.open(i) ? 'open' : 'filled';
   const slots = i.counted ? Math.max(1, i.left) : 1;
-  if (f.state !== state || f.slots !== slots || f.amount !== amount || f.title !== i.name) FEED.update(ctx, item, { state, slots, amount, title: i.name, econ: JSON.stringify({ ...JSON.parse(f.econ), value: amount }) });
+  if (f.state !== state || f.slots !== slots || f.amount !== amount || f.title !== i.name || (f.needs !== '[]') !== i.adult) FEED.update(ctx, item, { state, slots, amount, title: i.name, needs: JSON.stringify(i.adult ? ['adult'] : []), econ: JSON.stringify({ ...JSON.parse(f.econ), value: amount }) });
 }
 
 /* ---------- prices ---------- */
@@ -198,7 +198,7 @@ export const OURS = new Set(['order', 'checkout', 'sale', 'rental', 'deposit']);
 export const paidTo = (db, source, who, kind = 'pay') => db.val("SELECT COALESCE(SUM(amount),0) FROM obligations WHERE source=? AND payee=? AND kind=?", source, who, kind);
 /** Nobody handles both sides of the same sale. */
 export const notYours = (ctx, buyer) => need(!P.humans(ctx.db, buyer).includes(ctx.person), 'SAME_PARTY', 'This is your own purchase. Someone else at the shop has to handle it.', 'Es tu propia compra. Otra persona de la tienda debe atenderla.', { status: 403 });
-export const tellBuyer = (ctx, buyer, ref, en, es, kind = 'shop') => {
+export const tellBuyer = (ctx, buyer, ref, en, es, kind = 'bought') => {
   for (const h of P.humans(ctx.db, buyer)) if (h !== ctx.person) ctx.notify(h, ref, kind, en, es);
   ctx.touch(...P.humans(ctx.db, buyer));
 };

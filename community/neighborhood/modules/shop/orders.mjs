@@ -101,10 +101,12 @@ export const commands = {
   'shop.order': {
     scope: 'money',
     org: 'hire',
-    fields: { shop: ID, lines: LINES, tip: Opt(I(0, 100_000_00), 0), tipTo: Opt(ID), note: Opt(S(0, 200), ''), digest: HEX },
+    fields: { shop: ID, lines: LINES, tip: Opt(I(0, 100_000_00), 0), tipTo: Opt(ID), note: Opt(S(0, 200), ''), seenAt: AT, digest: HEX },
     run(ctx, f) {
       const shop = SHOP.need(ctx.db, f.shop);
       ctx.emit({ shop: shop.org });
+      // A phone that was offline sends what it kept. Lunch ordered at noon must not arrive at the shop at five.
+      need(Math.abs(ctx.now - f.seenAt) < 15 * MIN, 'STALE', 'You looked at this order a while ago. Look again before you send it. Nothing was charged.', 'Viste este pedido hace rato. Míralo otra vez antes de enviarlo. No se cobró nada.');
       need(takes(shop, ctx.now), 'CLOSED', 'This shop is not taking orders right now. Nothing was charged.', 'Esta tienda no recibe pedidos en este momento. No se cobró nada.');
       stranger(ctx, shop);
       const q = quote(ctx, shop, f);
@@ -409,7 +411,7 @@ export const views = {
     fields: { shop: ID, lines: LINES, tip: Opt(I(0, 100_000_00), 0), tipTo: Opt(ID), note: Opt(S(0, 200), '') },
     run(ctx, f) {
       const shop = SHOP.need(ctx.db, f.shop);
-      return { ...quote(ctx, shop, f), regular: member(ctx.db, shop, ctx.actor), taking: takes(shop, ctx.now), tippable: tippable(ctx.db, shop.org) };
+      return { ...quote(ctx, shop, f), seenAt: ctx.now, regular: member(ctx.db, shop, ctx.actor), taking: takes(shop, ctx.now), tippable: tippable(ctx.db, shop.org) };
     },
   },
   /** The buyer sees their own order. At the shop, only people who sell or run this exact location do. */

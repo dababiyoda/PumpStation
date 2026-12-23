@@ -72,6 +72,7 @@ export const commands = {
       settle.release(ctx, { source: r, to: s.buyer, amount: f.amount, kind: 'refund', key: 'refund' });
       ctx.db.run('INSERT INTO shop_refunds VALUES(?,?,?,?,?,?,?,?,?,?)', r, s.id, shop.org, f.amount, taxIn(s.tax, s.amount, done, done + f.amount), f.reason, ctx.person, shiftOf(ctx.db, shop.org, ctx.person), day, ctx.now);
       if (f.ask) need(ctx.db.run("UPDATE shop_asks SET state='returned',by=?,ended_at=? WHERE id=? AND sale=? AND state='open'", ctx.person, ctx.now, f.ask, s.id).changes, 'STATE', 'That request was already answered.', 'Esa solicitud ya fue respondida.');
+      if (f.ask) ctx.untimer(f.ask);
       tellBuyer(ctx, s.buyer, s.id, `${SHOP.name(ctx.db, shop.org)} returned ${usd(f.amount)[0]} to you: ${f.reason}`, `${SHOP.name(ctx.db, shop.org)} te devolvió ${usd(f.amount)[1]}: ${f.reason}`, 'settled');
       SHOP.touch(ctx, shop.org);
       return { refund: r, amount: f.amount, left: s.amount - done - f.amount };
@@ -91,6 +92,7 @@ export const commands = {
       const q = id('rq');
       ctx.db.run("INSERT INTO shop_asks(id,sale,shop,amount,reason,state,at) VALUES(?,?,?,?,?,'open',?)", q, s.id, s.shop, f.amount, f.reason, ctx.now);
       ctx.emit({ ask: q, shop: s.shop });
+      ctx.timer(q, 'shop.ask', ctx.now + 3 * DAY);
       SHOP.tell(ctx, s.shop, 'sell', `${P.card(ctx.db, ctx.actor).name} asks for ${usd(f.amount)[0]} back.`, `${P.card(ctx.db, ctx.actor).name} pide que le devuelvan ${usd(f.amount)[1]}.`);
       return { ask: q };
     },
@@ -106,6 +108,7 @@ export const commands = {
       const s = saleOf(ctx.db, q.sale);
       notYours(ctx, s.buyer);
       ctx.db.run("UPDATE shop_asks SET state='declined',answer=?,by=?,ended_at=? WHERE id=?", f.answer, ctx.person, ctx.now, q.id);
+      ctx.untimer(q.id);
       tellBuyer(ctx, s.buyer, s.id, `${SHOP.name(ctx.db, shop.org)} said no to the refund: ${f.answer}`, `${SHOP.name(ctx.db, shop.org)} no aceptó la devolución: ${f.answer}`);
       SHOP.touch(ctx, shop.org);
       return { ask: q.id };
@@ -191,6 +194,18 @@ export const commands = {
       SHOP.touch(ctx, shop.org);
       return { shift: s.id, state: 'closed' };
     },
+  },
+};
+
+export const timers = {
+  /** A request nobody answered is pushed to whoever runs the shop, and the buyer is told the truth about it. */
+  'shop.ask'(ctx, ref) {
+    const q = ctx.db.get("SELECT * FROM shop_asks WHERE id=? AND state='open'", ref);
+    if (!q) return;
+    const s = saleOf(ctx.db, q.sale);
+    const name = SHOP.name(ctx.db, q.shop);
+    SHOP.tell(ctx, q.shop, 'treasury', `${P.card(ctx.db, s.buyer).name} asked for ${usd(q.amount)[0]} back three days ago. Answer yes or no.`, `${P.card(ctx.db, s.buyer).name} pidió ${usd(q.amount)[1]} de vuelta hace tres días. Responde sí o no.`);
+    tellBuyer(ctx, s.buyer, s.id, `${name} has not answered your refund request. We reminded them. You can also ask at the counter with your receipt.`, `${name} no ha respondido a tu solicitud. Le enviamos un recordatorio. También puedes pedirlo en el mostrador con tu recibo.`);
   },
 };
 

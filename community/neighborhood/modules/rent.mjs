@@ -169,6 +169,7 @@ const commands = {
       need(!ctx.hook('contact.blocked', ctx.actor, r.owner).some(Boolean), 'NOT_ALLOWED', 'You cannot rent from this person.', 'No puedes alquilarle a esta persona.', { status: 403 });
       need(f.from >= ctx.now && f.to - f.from >= HOUR && f.to <= ctx.now + 180 * DAY && f.to - f.from <= 60 * DAY, 'INPUT', 'Choose a start and an end in the next 180 days, up to 60 days long.', 'Elige inicio y fin en los próximos 180 días, por 60 días como máximo.', { status: 400 });
       need(!clash(ctx.db, r, f.from, f.to, ctx.now), 'BOOKED', 'Someone else has it for part of that time. Your money did not move.', 'Otra persona lo tiene en parte de ese tiempo. Tu dinero no se movió.');
+      need(ctx.db.val(`SELECT COUNT(*) FROM rent_bookings WHERE item=? AND renter=? AND state IN ${BUSY}`, r.id, ctx.actor) < 3, 'LIMIT', 'You already have three bookings for this. Finish or cancel one first.', 'Ya tienes tres reservas de esto. Termina o cancela una primero.');
       const q = quote(ctx, r, f);
       need(q.digest === f.digest, 'STALE', `The owner changed the price or the terms. It is ${usd(q.total)[0]} now, deposit included. Your money did not move.`, `La persona dueña cambió el precio o las condiciones. Ahora son ${usd(q.total)[1]}, con depósito. Tu dinero no se movió.`, { detail: { total: q.total } });
       const x = id('bk');
@@ -305,7 +306,7 @@ const commands = {
       if (!ask) {
         const back = depositBack(ctx, b);
         done(ctx, b);
-        tellBuyer(ctx, b.renter, b.id, `${r.title} is checked in.${back ? ` Your ${usd(back)[0]} deposit is back with you.` : ''}`, `${r.title} fue recibido.${back ? ` Tu depósito de ${usd(back)[1]} volvió a ti.` : ''}`, 'settled');
+        tellBuyer(ctx, b.renter, b.id, `${r.title} is checked in.${back ? ` Your ${usd(back)[0]} deposit is back with you.` : ''}`, `${r.title} fue recibido.${back ? ` Tu depósito de ${usd(back)[1]} volvió a ti.` : ''}`, 'rent');
         return { booking: b.id, state: 'done', returned: back };
       }
       const rest = b.deposit - ask;
@@ -331,7 +332,7 @@ const commands = {
       need(f.amount === b.claim, 'STALE', `The owner asks for ${usd(b.claim)[0]}. Look again.`, `La persona dueña pide ${usd(b.claim)[1]}. Míralo otra vez.`);
       A.pay(ctx, d, [{ who: b.owner, amount: b.claim, kind: 'fee' }], 'claim');
       A.close(ctx, d, 'paid', { paid: [{ who: b.owner, amount: b.claim }] });
-      tellBuyer(ctx, b.owner, b.id, `${named(ctx, b.renter)} agreed to ${usd(b.claim)[0]} for ${r.title}.`, `${named(ctx, b.renter)} aceptó ${usd(b.claim)[1]} por ${r.title}.`, 'settled');
+      tellBuyer(ctx, b.owner, b.id, `${named(ctx, b.renter)} agreed to ${usd(b.claim)[0]} for ${r.title}.`, `${named(ctx, b.renter)} aceptó ${usd(b.claim)[1]} por ${r.title}.`, 'rent');
       return { booking: b.id, state: 'done', paid: b.claim };
     },
   },

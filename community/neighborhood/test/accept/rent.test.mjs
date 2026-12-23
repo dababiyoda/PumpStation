@@ -91,7 +91,7 @@ test('an edited listing cannot be sold under the old description, and a sale can
   const terms = { kind: 'gift', title: 'Just a gift', scope: 'A gift between friends for the bike', doneWhen: 'You have it', evidence: 'note', amount: 12000, funding: 'unfunded', dueAt: w.clock.at + DAY, reviewHours: 24 };
   for (const [who, to, i] of [[ana, '@ben', 'do'], [ben, '@ana', 'pay']])
     await assert.rejects(who.do('agreement.propose', { to, i, terms }), (e) => refused('PROTECTED')(e) && e.detail.ref === deal);
-  for (const [name, input] of [['agreement.amend', { base: 'a'.repeat(64), terms: { ...terms, amount: 1 } }], ['agreement.submit', { note: 'Delivered' }], ['agreement.cancel', {}]])
+  for (const [name, input] of [['agreement.amend', { base: 'a'.repeat(64), terms: { ...terms, funding: 'reserved', amount: 1 } }], ['agreement.submit', { note: 'Delivered' }], ['agreement.cancel', {}]])
     await assert.rejects(ana.do(name, { agreement: deal, ...input }), refused('OWN_PAGE'));
   await ben.do('used.refuse', { deal });
   await assert.rejects(ben.do('agreement.propose', { to: '@ana', i: 'pay', terms }), refused('PROTECTED'), 'refusing the protected sale does not open the door either');
@@ -109,6 +109,20 @@ test('an edited listing cannot be sold under the old description, and a sale can
   await w.wait(73 * HOUR);
   assert.equal(await money(ben), 20000);
   assert.equal((await ben.view('used.item', { listing })).state, 'closed');
+  clean(w);
+});
+
+test('a plain promise cannot stand in for a sale, whatever the deal is called at first', async (t) => {
+  const w = await town(t);
+  const [ana, ben] = [await w.phone('ana'), await w.phone('ben', 'Ben', { usd: 20000 })];
+  const terms = { kind: 'sale', title: 'Blue bike', scope: 'The blue bike we talked about', doneWhen: 'Ben has the bike', evidence: 'note', amount: 12000, dueAt: w.clock.at + DAY, reviewHours: 24 };
+  await assert.rejects(ana.do('agreement.propose', { to: '@ben', i: 'do', terms: { ...terms, funding: 'unfunded' } }), refused('PROTECTED'));
+  const { agreement, digest } = await ana.do('agreement.propose', { to: '@ben', i: 'do', terms });
+  await assert.rejects(ana.do('agreement.revise', { agreement, base: digest, terms: { ...terms, funding: 'unfunded' } }), refused('PROTECTED'));
+  await assert.rejects(ana.do('agreement.revise', { agreement, base: digest, terms: { ...terms, kind: 'gift', funding: 'none', amount: 0 } }), refused('PROTECTED'));
+  // The same deal with its protection works like any other deal.
+  await ben.do('agreement.accept', { agreement, digest, fund: true });
+  assert.equal(await money(ben), 8000);
   clean(w);
 });
 
@@ -240,6 +254,21 @@ test('a renter who objects, and a renter who says nothing, both get an independe
   assert.equal(b.review, b.deposit_id);
   assert.deepEqual([await money(two.ana), b.heldDeposit], [3000, 6000]);
   clean(v);
+});
+
+test('a thing lent without a deposit still has a calendar, a condition record and an ending', async (t) => {
+  const w = await town(t);
+  const { ana, ben, item, booking, from } = await lent(w, { deposit: 0, lateFee: 0 });
+  await ben.do('rent.back', { booking, note: 'Back in its case' });
+  await assert.rejects(ana.do('rent.received', { booking, amount: 1, note: 'There is a small mark on the side of the case now.' }), refused('LIMIT'));
+  await ana.do('rent.received', { booking, note: 'All good' });
+  assert.equal((await ben.view('rent.booking', { booking })).condition.length, 3);
+  assert.equal(await money(ana), 3000);
+  // Holding the whole calendar costs real money and is capped.
+  for (const n of [5, 7, 9]) await (await book(ben, item, from + n * DAY, from + (n + 1) * DAY)).send();
+  await assert.rejects((await book(ben, item, from + 20 * DAY, from + 21 * DAY)).send(), refused('LIMIT'));
+  await assert.rejects(ana.do('rent.list', { ...DRILL, deposit: 0 }), refused('INPUT'));
+  clean(w);
 });
 
 test('a late return costs what was agreed, and with no claim the deposit comes back by itself', async (t) => {

@@ -137,7 +137,8 @@ const commands = {
   'shop.settings': {
     scope: 'work',
     org: 'staff',
-    fields: { ...SETTINGS, at: Opt(PLACE) },
+    // What is left out stays as it was, so an old page can never put a rule back to its default.
+    fields: { ...Object.fromEntries(Object.entries(SETTINGS).map(([k, x]) => [k, Opt(x)])), at: Opt(PLACE) },
     run(ctx, { at, ...f }) {
       const shop = acting(ctx);
       const now = JSON.parse(ctx.db.val('SELECT settings FROM shops WHERE org=?', shop.org));
@@ -263,9 +264,9 @@ const commands = {
       need(live < 3, 'LIMIT', 'You can show three items nearby at once. Take one down first.', 'Puedes mostrar tres productos cerca a la vez. Quita uno primero.');
       const amount = i.price + i.tax;
       const econ = { payer: 'the-customer', beneficiary: shop.org, value: amount, source: 'set-aside-when-booked', agreement: 'ps.terms.v1', proof: 'code', deadline: until, remedy: 'independent-review-and-appeal' };
-      const post = { title: i.name, body: i.about || SHOP.name(ctx.db, shop.org), other: i.other ? JSON.stringify({ title: i.other.name, scope: i.other.about, machine: false }) : null, amount, expires_at: until, state: 'open', closed_at: null, slots: i.counted ? i.left : 1, econ: JSON.stringify(econ) };
+      const post = { title: i.name, body: i.about || SHOP.name(ctx.db, shop.org), other: i.other ? JSON.stringify({ title: i.other.name, scope: i.other.about, machine: false }) : null, amount, expires_at: until, state: 'open', closed_at: null, slots: i.counted ? i.left : 1, needs: JSON.stringify(i.adult ? ['adult'] : []), econ: JSON.stringify(econ) };
       if (FEED.get(ctx.db, i.id)) FEED.update(ctx, i.id, post);
-      else FEED.publish(ctx, { ref: i.id, kind: 'sale', by: shop.org, title: post.title, body: post.body, other: i.other && { title: i.other.name, scope: i.other.about, machine: false }, asset: 'USD', amount, econ, lat: shop.lat / 1e6, lon: shop.lon / 1e6, area: shop.area, expiresAt: until, slots: post.slots });
+      else FEED.publish(ctx, { ref: i.id, kind: 'sale', by: shop.org, title: post.title, body: post.body, other: i.other && { title: i.other.name, scope: i.other.about, machine: false }, asset: 'USD', amount, econ, lat: shop.lat / 1e6, lon: shop.lon / 1e6, area: shop.area, expiresAt: until, slots: post.slots, needs: i.adult ? ['adult'] : [] });
       return { item: i.id, until };
     },
   },
@@ -472,14 +473,12 @@ function gate(ctx, spec, env) {
     need(!pays, 'NOT_ALLOWED', 'Your role at this shop does not include spending its money.', 'Tu función en esta tienda no incluye gastar su dinero.', { status: 403 });
   }
   if (!env.name.startsWith('agreement.')) return;
-  if (env.name === 'agreement.propose') {
-    const t = f.terms ?? {};
-    const other = db.val('SELECT id FROM principals WHERE id=? OR handle=?', String(f.to ?? ''), String(f.to ?? '').replace(/^@/, '').toLowerCase());
-    const live = other && used.openPurchase(db, ctx.actor, other, ctx.now);
-    need((t.funding ?? 'reserved') === 'reserved' || !(OURS.has(t.kind) || live), 'PROTECTED', 'You two are buying and selling something. The money has to be set aside, so the buyer can still say no and get it back.', 'Ustedes están comprando y vendiendo algo. El dinero debe quedar apartado, para que quien compra pueda decir que no y recuperarlo.', { detail: live ? { kind: 'deal', ref: live } : undefined });
-    return;
-  }
   const a = typeof f.agreement === 'string' && A.get(db, f.agreement);
+  if (f.terms && (f.terms.funding ?? 'reserved') !== 'reserved') {
+    const other = a ? [a.payer, a.performer].find((x) => x !== ctx.actor) : db.val('SELECT id FROM principals WHERE id=? OR handle=?', String(f.to ?? ''), String(f.to ?? '').replace(/^@/, '').toLowerCase());
+    const live = other && used.openPurchase(db, ctx.actor, other, ctx.now);
+    need(!live && !OURS.has(f.terms.kind) && !OURS.has(a?.kind), 'PROTECTED', 'You two are buying and selling something. The money has to be set aside, so the buyer can still say no and get it back.', 'Ustedes están comprando y vendiendo algo. El dinero debe quedar apartado, para que quien compra pueda decir que no y recuperarlo.', { detail: live ? { kind: 'deal', ref: live } : undefined });
+  }
   if (!a) return;
   const ours = OURS.has(a.kind) && (db.get('SELECT 1 FROM shop_orders WHERE id=? UNION SELECT 1 FROM used_deals WHERE id=? UNION SELECT 1 FROM rent_bookings WHERE rental_id=? OR deposit_id=? UNION SELECT 1 FROM shop_sales WHERE id=?', a.id, a.id, a.id, a.id, a.id));
   need(!ours || (GENERAL.has(env.name) && !(f.undisputed > 0)), 'OWN_PAGE', 'This purchase has its own page with its own steps. Open it there.', 'Esta compra tiene su propia página con sus propios pasos. Ábrela ahí.', { detail: { kind: a.kind, ref: a.id } });
@@ -505,7 +504,7 @@ export default {
   views,
   gate,
   audits: [audits],
-  timers: { ...orders.timers, ...till.timers, ...used.timers },
+  timers: { ...orders.timers, ...sales.timers, ...till.timers, ...used.timers },
   hooks: {
     'agreement.closed'(ctx, a, t, how) {
       orders.closed(ctx, a, t, how);
