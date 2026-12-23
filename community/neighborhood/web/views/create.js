@@ -1,5 +1,6 @@
 import { PLACES, act, field, form, go, h, icon, money, page, section, sheet, state, t, toast, view } from '../kit.js';
 import { creates } from '../app.js';
+import { postHints } from './slots.js';
 
 /** One place to start anything. Every module adds its own entry; they all end in the same agreement and money rules. */
 const GROUPS = () => ({ work: t('Work', 'Trabajo'), trade: t('Buy, sell and pay', 'Comprar, vender y pagar'), together: t('Do something together', 'Hacer algo juntos'), own: t('Own and prove', 'Tener y demostrar') });
@@ -50,6 +51,7 @@ export async function openPost(side, hire) {
     total.textContent = !hire || !n ? '' : n > available ? t(`This sets aside ${money(n)}. You have ${money(available)}. Add test money first.`, `Esto aparta ${money(n)}. Tienes ${money(available)}. Agrega dinero de prueba primero.`) : t(`${money(n)} is set aside now. ${money(available - n)} stays available. Unused money comes back.`, `Se apartan ${money(n)} ahora. Te quedan ${money(available - n)} disponibles. Lo no usado regresa.`);
   };
   body.addEventListener('input', sum);
+  for (const hint of postHints) total.before(hint(body, { side }) ?? '');
   const dlgClose = () => document.getElementById('sheet').close();
   sheet(hire ? t('Hire someone', 'Contratar a alguien') : t('Offer a service', 'Ofrecer un servicio'), body, { wide: true });
 }

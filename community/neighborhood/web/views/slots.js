@@ -10,3 +10,5 @@ export const profileActions = [];
 export const profileParts = [];
 /** Above the feed, at most one shown: () => Node | null */
 export const feedTop = [];
+/** Advice under the pay while someone writes a post: (form, { side }) => Node | null. Read fields with form.elements; listen for 'input'. */
+export const postHints = [];

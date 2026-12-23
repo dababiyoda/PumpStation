@@ -21,5 +21,6 @@ import insight from './insight.js';
 import buying from './buying.js';
 import foundry from './foundry.js';
 import plans from './plans.js';
+import careers from './careers.js';
 
-export default [near, deals, money, create, account, desk, social, handshake, pay, shop, groups, events, creator, games, machines, learn, proof, ops, path, insight, buying, foundry, plans];
+export default [near, deals, money, create, account, desk, social, handshake, pay, shop, groups, events, creator, games, machines, learn, proof, ops, path, insight, buying, foundry, plans, careers];

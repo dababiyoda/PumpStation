@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SYSTEM = {
   experience: [
-    { name: 'Work', modules: ['work'], needs: ['BASE.multi-user', 'BASE.browsers'] },
+    { name: 'Work', modules: ['work', 'careers'], needs: ['BASE.multi-user', 'BASE.browsers', 'CAREERS'] },
     { name: 'Deals', modules: ['handshake'], needs: ['PS-HANDSHAKE'] },
     { name: 'People', modules: ['social'], needs: ['SOCIAL'] },
     { name: 'Shops', modules: ['shop', 'rent'], needs: ['PS-MERCHANT'] },
