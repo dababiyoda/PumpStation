@@ -285,7 +285,7 @@ export function readAgreement(ctx, a, { reviewer = false } = {}) {
   const { db } = ctx;
   const t = A.terms(db, a);
   const names = Object.fromEntries(A.parties(db, a).map((p) => [p.who, P.card(db, p.who)?.name]));
-  if (!ctx.viewing && reviewer) for (const p of A.parties(db, a)) for (const h of P.humans(db, p.who)) db.run('INSERT INTO access_log(subject,reader,what,ref,at) VALUES(?,?,?,?,?)', h, ctx.person, 'case evidence', a.id, ctx.now);
+  if (!ctx.viewing && reviewer) for (const p of A.parties(db, a)) P.opened(ctx, p.who, 'case evidence', a.id);
   const pend = a.pending && A.version(db, a, a.pending);
   const cases = db.all('SELECT * FROM cases WHERE agreement=? ORDER BY round', a.id);
   return {

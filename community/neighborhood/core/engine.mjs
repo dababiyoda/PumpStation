@@ -100,9 +100,14 @@ export class Engine {
       /** Facts for the signed log. Ids and amounts only: never names, messages, addresses or evidence text. */
       emit: (data) => Object.assign(ctx.data, data),
       notify(to, ref, kind, en, es) {
-        db.run('INSERT INTO notices("to",ref,kind,en,es,at) VALUES(?,?,?,?,?,?)', to, ref, kind, en, es, ctx.now);
         ctx.touched.add(to);
+        return Number(db.run('INSERT INTO notices("to",ref,kind,en,es,at) VALUES(?,?,?,?,?,?)', to, ref, kind, en, es, ctx.now).lastInsertRowid);
       },
+      /** Change what an update says while it is unread. One already read is history and stays. */
+      restate: (notice, en, es) => db.run('UPDATE notices SET en=?,es=? WHERE id=? AND read_at IS NULL', en, es, notice),
+      unread: (to, ref) => !!db.get('SELECT 1 FROM notices WHERE "to"=? AND ref=? AND read_at IS NULL', to, ref),
+      /** This person has seen their updates about one thing, or every update up to a point. */
+      seen: (to, { ref = null, upTo = Number.MAX_SAFE_INTEGER }) => db.run('UPDATE notices SET read_at=? WHERE "to"=? AND id<=? AND ref=COALESCE(?,ref) AND read_at IS NULL', ctx.now, to, upTo, ref),
       touch: (...who) => who.forEach((w) => ctx.touched.add(w)),
       enqueue(topic, key, payload, at = ctx.now) {
         need(engine.consumers[topic], 'TOPIC', `No consumer for ${topic}`, `Sin consumidor para ${topic}`, { status: 500 });

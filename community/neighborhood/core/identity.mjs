@@ -61,6 +61,10 @@ export const P = {
     const m = db.all('SELECT person FROM members WHERE org=? AND joined_at IS NOT NULL AND ended_at IS NULL', who).map((r) => r.person);
     return [...new Set([...m, ...(p.sponsor ? P.humans(db, p.sponsor) : [])])];
   },
+  /** Opening someone's private details always leaves a line that they can read. */
+  opened(ctx, who, what, ref) {
+    for (const h of P.humans(ctx.db, who)) ctx.db.run('INSERT INTO access_log(subject,reader,what,ref,at) VALUES(?,?,?,?,?)', h, ctx.person, what, ref, ctx.now);
+  },
   create(ctx, { kind, handle, name, about = '', lang = 'en', area = '', sponsor = null, disclosure = '' }) {
     const who = id({ person: 'p', org: 'o', household: 'h', group: 'g', agent: 'a', device: 'd', service: 's', campaign: 'c' }[kind]);
     need(!ctx.db.get('SELECT 1 FROM principals WHERE handle=?', handle), 'HANDLE_TAKEN', 'That username is taken.', 'Ese nombre de usuario ya existe.');
@@ -593,7 +597,7 @@ export default {
       safe: true,
       fields: { upTo: I(0) },
       run(ctx, { upTo }) {
-        ctx.db.run('UPDATE notices SET read_at=? WHERE "to"=? AND id<=? AND read_at IS NULL', ctx.now, ctx.person, upTo);
+        ctx.seen(ctx.person, { upTo });
         return {};
       },
     },

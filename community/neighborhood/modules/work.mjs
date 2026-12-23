@@ -139,6 +139,8 @@ export default {
       return o.side === 'hire';
     },
     'agreement.active': (ctx, a) => ctx.untimer(a.id, 'work.crew'),
+    /** An application is a standing request for contact. A later draw or choice must not turn it into a deal. */
+    'people.apart': (ctx, a, b) => ctx.db.run("UPDATE applications SET state='passed' WHERE state IN ('waiting','standby') AND ((who=? AND offer IN (SELECT id FROM offers WHERE by=?)) OR (who=? AND offer IN (SELECT id FROM offers WHERE by=?)))", a, b, b, a),
     'me.export': (ctx, person) => ({ applications: ctx.db.all('SELECT id,offer,state,note,at FROM applications WHERE person=?', person) }),
   },
   commands: {
@@ -332,7 +334,7 @@ export default {
         const o = a && ctx.db.get('SELECT * FROM offers WHERE id=?', a.source);
         const party = a && ctx.db.get("SELECT 1 FROM parties WHERE agreement=? AND who=? AND role<>'watcher'", a.id, ctx.actor);
         need(o && party && ['active', 'submitted'].includes(a.state), 'NOT_ALLOWED', 'The exact place is shown to the two sides while the agreement is under way.', 'El lugar exacto se muestra a ambas partes mientras el acuerdo está en curso.', { status: 403 });
-        ctx.db.run('INSERT INTO access_log(subject,reader,what,ref,at) VALUES(?,?,?,?,?)', o.person, ctx.person, 'meeting place', a.id, ctx.now);
+        P.opened(ctx, o.person, 'meeting place', a.id);
         ctx.once = { place: o.private ? JSON.parse(o.private) : { address: '', note: '', contact: '' } };
         return { agreement: a.id };
       },

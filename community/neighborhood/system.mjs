@@ -95,9 +95,7 @@ export function area(file) {
  * A new one is a design decision to argue for, not a line to add in passing.
  */
 export const OTHER_WRITERS = {
-  access_log: { by: ['core/agreement.mjs', 'modules/work.mjs'], why: 'adds a line whenever someone opens private details' },
   meta: { by: ['core/engine.mjs'], why: 'the engine keeps its clock and signer beside the log' },
-  notices: { by: ['core/identity.mjs'], why: 'a person marks their own updates as read' },
   outbox: { by: ['console.mjs'], why: 'the operator, at this machine, retries a stuck delivery' },
   roles: { by: ['console.mjs'], why: 'only the operator, at this machine, grants a role' },
   switches: { by: ['console.mjs'], why: 'the operator, at this machine, pauses and resumes' },
