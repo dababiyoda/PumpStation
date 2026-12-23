@@ -30,6 +30,7 @@ export const SYSTEM = {
   engines: [
     { name: 'Turns a sentence into a full deal', modules: ['compiler'], needs: ['COMPILER'] },
     { name: 'Reaches the right people nearby', modules: ['alarm'], needs: ['PS-LOCAL-ALARM'] },
+    { name: 'Looks after people on the job', modules: ['care'], needs: ['CARE'] },
     { name: 'Watches the system, not people', modules: ['immune', 'business'], needs: ['PS-IMMUNE', 'PS-BUSINESS'] },
     { name: 'Learns from real results', modules: ['insight'], needs: ['INSIGHT'] },
     { name: 'Grows new abilities safely', modules: ['foundry'], needs: ['FOUNDRY'] },
