@@ -108,7 +108,7 @@ export const commands = {
     org: 'hire',
     fields: { code: S(6, 6, { pattern: /^\d{6}$/ }) },
     run(ctx, f) {
-      const g = guess(ctx, 'till:' + ctx.person, 8, 15 * MIN);
+      const g = guess(ctx, 8, 15 * MIN);
       const c = ctx.db.get("SELECT * FROM shop_charges WHERE code=? AND state='open' AND expires_at>?", sha('till:' + f.code), ctx.now);
       if (!c) {
         g.miss();

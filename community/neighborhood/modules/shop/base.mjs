@@ -3,7 +3,7 @@ import { A, terms } from '../../core/agreement.mjs';
 import { E, I, O, S } from '../../core/fields.mjs';
 import { P } from '../../core/identity.mjs';
 import { apportion, money, when } from '../../core/shared.mjs';
-import { digest, id, need, sha } from '../../core/util.mjs';
+import { digest, need } from '../../core/util.mjs';
 
 /** What every part of the shop shares: who may do what, the shop's own calendar, stock and prices. */
 
@@ -91,11 +91,9 @@ const MAGIC = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e
 export function picture(ctx, ref, f) {
   const bytes = Buffer.from(f.data, 'base64');
   need(MAGIC[f.mime].every((b, i) => bytes[i] === b), 'INPUT', 'That file is not the kind of image it says it is.', 'Ese archivo no es el tipo de imagen que dice ser.', { status: 400 });
-  ctx.db.run('DELETE FROM blobs WHERE ref=?', ref);
-  const b = id('bl');
-  ctx.db.run('INSERT INTO blobs VALUES(?,?,?,?,?,?,?,?)', b, ctx.actor, ref, f.mime, sha(bytes), bytes, ctx.now, 4_102_444_800_000);
-  return b;
+  ctx.db.run('INSERT OR REPLACE INTO shop_pictures(ref,owner,mime,bytes,at) VALUES(?,?,?,?,?)', ref, ctx.actor, f.mime, bytes, ctx.now);
 }
+export const pictured = (db, ref) => !!db.get('SELECT 1 FROM shop_pictures WHERE ref=?', ref);
 
 /* ---------- stock ---------- */
 const ITEM = (r) => r && { ...r, options: JSON.parse(r.options), other: r.other && JSON.parse(r.other), adult: !!r.adult, counted: !!r.counted, left: r.counted ? r.on_hand - r.reserved : null };
@@ -204,8 +202,9 @@ export const tellBuyer = (ctx, buyer, ref, en, es, kind = 'bought') => {
   for (const h of P.humans(ctx.db, buyer)) if (h !== ctx.person) ctx.notify(h, ref, kind, en, es);
   ctx.touch(...P.humans(ctx.db, buyer));
 };
-/** Small counts that must not be guessed: a typed code, a pickup code. A miss is recorded even though the try fails. */
-export function guess(ctx, key, max, window) {
-  need(ctx.db.val('SELECT COUNT(*) FROM attempts WHERE key=? AND at>?', key, ctx.now - window) < max, 'SLOW_DOWN', 'Too many wrong codes. Wait 15 minutes or ask for the QR.', 'Demasiados códigos equivocados. Espera 15 minutos o pide el QR.', { status: 429 });
-  return { miss: () => ctx.db.run('INSERT INTO attempts VALUES(?,?)', key, ctx.now) };
+/** Six numbers can be guessed by trying, so only a few wrong tries are allowed. A miss is recorded even though the try fails. */
+export function guess(ctx, max, window) {
+  ctx.db.run('DELETE FROM shop_misses WHERE at<=?', ctx.now - window);
+  need(ctx.db.val('SELECT COUNT(*) FROM shop_misses WHERE person=?', ctx.person) < max, 'SLOW_DOWN', 'Too many wrong codes. Wait 15 minutes or ask for the QR.', 'Demasiados códigos equivocados. Espera 15 minutos o pide el QR.', { status: 429 });
+  return { miss: () => ctx.db.run('INSERT INTO shop_misses(person,at) VALUES(?,?)', ctx.person, ctx.now) };
 }

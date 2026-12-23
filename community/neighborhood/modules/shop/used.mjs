@@ -5,7 +5,7 @@ import { P } from '../../core/identity.mjs';
 import { settle } from '../../core/settle.mjs';
 import { when } from '../../core/shared.mjs';
 import { DAY, HOUR, id, need } from '../../core/util.mjs';
-import { PLACE, begin, deal, endEs, paidTo, priceDigest, tellBuyer, usd } from './base.mjs';
+import { PLACE, begin, deal, endEs, paidTo, pictured, priceDigest, tellBuyer, usd } from './base.mjs';
 
 /**
  * One person selling something they own to another. The buyer's money waits until they have the thing in
@@ -265,7 +265,7 @@ export const views = {
       const mine = u.seller === ctx.actor;
       const amount = Math.min(f.amount ?? u.price, u.price);
       const deals = ctx.actor ? ctx.db.all('SELECT * FROM used_deals WHERE listing=? AND (buyer=? OR seller=?) ORDER BY at DESC', u.id, ctx.actor, ctx.actor) : [];
-      return { ...u, agreement: undefined, person: undefined, mine, now: ctx.now, amount, digest: offerDigest(u, amount), sellerCard: P.card(ctx.db, u.seller), hasPhoto: !!ctx.db.get('SELECT 1 FROM blobs WHERE ref=?', u.id), deals: deals.map((d) => ({ id: d.id, state: d.state, amount: d.amount, at: d.at, buyerName: named(ctx, d.buyer) })) };
+      return { ...u, agreement: undefined, person: undefined, mine, now: ctx.now, amount, digest: offerDigest(u, amount), sellerCard: P.card(ctx.db, u.seller), hasPhoto: pictured(ctx.db, u.id), deals: deals.map((d) => ({ id: d.id, state: d.state, amount: d.amount, at: d.at, buyerName: named(ctx, d.buyer) })) };
     },
   },
   'used.deal': {
@@ -275,7 +275,7 @@ export const views = {
       need(d && [d.buyer, d.seller].includes(ctx.actor), 'NOT_FOUND', 'That purchase was not found.', 'No se encontró esa compra.', { status: 404 });
       const a = A.get(ctx.db, d.id);
       const u = listing(ctx.db, d.listing);
-      return { ...d, now: ctx.now, buying: d.buyer === ctx.actor, title: u.title, about: u.about, condition: u.condition, hasPhoto: !!ctx.db.get('SELECT 1 FROM blobs WHERE ref=?', u.id), asking: u.price, digest: A.version(ctx.db, a).digest, agreement: a.state, outcome: a.outcome, answerBy: a.state === 'submitted' ? a.deadline : null, held: settle.left(ctx.db, a.id), other: P.card(ctx.db, d.buyer === ctx.actor ? d.seller : d.buyer) };
+      return { ...d, now: ctx.now, buying: d.buyer === ctx.actor, title: u.title, about: u.about, condition: u.condition, hasPhoto: pictured(ctx.db, u.id), asking: u.price, digest: A.version(ctx.db, a).digest, agreement: a.state, outcome: a.outcome, answerBy: a.state === 'submitted' ? a.deadline : null, held: settle.left(ctx.db, a.id), other: P.card(ctx.db, d.buyer === ctx.actor ? d.seller : d.buyer) };
     },
   },
 };

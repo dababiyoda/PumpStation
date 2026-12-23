@@ -6,7 +6,7 @@ import { register } from '../core/money.mjs';
 import { settle } from '../core/settle.mjs';
 import { when } from '../core/shared.mjs';
 import { DAY, HOUR, MIN, id, need } from '../core/util.mjs';
-import { PLACE, begin, deal, endEs, paidTo, priceDigest, tellBuyer, usd } from './shop/base.mjs';
+import { PLACE, begin, deal, endEs, paidTo, pictured, priceDigest, tellBuyer, usd } from './shop/base.mjs';
 
 /**
  * Lending a thing for money. The price and the deposit are two separate agreements. The price is paid when the
@@ -427,7 +427,7 @@ const views = {
       void person;
       const asked = f.from && f.to && f.to > f.from && f.from >= ctx.now - MIN;
       return {
-        ...open, mine, now: ctx.now, on: r.state === 'on' && ctx.now < r.until, ownerCard: P.card(ctx.db, r.owner), hasPhoto: !!ctx.db.get('SELECT 1 FROM blobs WHERE ref=?', r.id),
+        ...open, mine, now: ctx.now, on: r.state === 'on' && ctx.now < r.until, ownerCard: P.card(ctx.db, r.owner), hasPhoto: pictured(ctx.db, r.id),
         busy: [...ctx.db.all(`SELECT from_at,CASE WHEN state='out' THEN MAX(to_at,?) ELSE to_at END AS to_at FROM rent_bookings WHERE item=? AND state IN ${BUSY} AND (state='out' OR to_at>?)`, ctx.now, r.id, ctx.now), ...ctx.db.all('SELECT from_at,to_at FROM rent_blocks WHERE item=? AND ended_at IS NULL AND to_at>?', r.id, ctx.now)].sort((a, b) => a.from_at - b.from_at),
         quote: asked ? { ...quote(ctx, r, f), free: !clash(ctx.db, r, f.from, f.to, ctx.now) } : null,
         ...(mine && { spot, blocks: ctx.db.all('SELECT id,from_at,to_at FROM rent_blocks WHERE item=? AND ended_at IS NULL AND to_at>? ORDER BY from_at', r.id, ctx.now), bookings: ctx.db.all('SELECT id,renter,from_at,to_at,state FROM rent_bookings WHERE item=? ORDER BY from_at DESC LIMIT 40', r.id).map((b) => ({ ...b, renterName: named(ctx, b.renter) })) }),
@@ -444,7 +444,7 @@ const views = {
       const p = A.get(ctx.db, b.rental_id);
       const paid = d ? paidTo(ctx.db, d.id, b.owner, 'fee') + paidTo(ctx.db, d.id, b.owner) : 0;
       return {
-        ...b, now: ctx.now, title: r.title, about: r.about, per: r.per, spot: b.renter === ctx.actor || b.owner === ctx.actor ? r.spot : '', renting: b.renter === ctx.actor, other: P.card(ctx.db, b.renter === ctx.actor ? b.owner : b.renter), hasPhoto: !!ctx.db.get('SELECT 1 FROM blobs WHERE ref=?', r.id),
+        ...b, now: ctx.now, title: r.title, about: r.about, per: r.per, spot: b.renter === ctx.actor || b.owner === ctx.actor ? r.spot : '', renting: b.renter === ctx.actor, other: P.card(ctx.db, b.renter === ctx.actor ? b.owner : b.renter), hasPhoto: pictured(ctx.db, r.id),
         cancelNow: b.state === 'booked' ? cancelCost(ctx, b, ctx.actor) : 0,
         lateNow: b.state === 'out' ? lateFee(r, b, b.back_at ?? ctx.now) : 0,
         heldPrice: settle.left(ctx.db, b.rental_id), heldDeposit: d ? settle.left(ctx.db, d.id) : 0, keptFromDeposit: paid,

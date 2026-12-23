@@ -5,7 +5,7 @@ import { P, find } from '../core/identity.mjs';
 import { journal } from '../core/journal.mjs';
 import { meters } from '../core/shared.mjs';
 import { DAY, HOUR, id, need } from '../core/util.mjs';
-import { OURS, PICTURE, PLACE, SHOP, acting, dayOf, items, member, openNow, picture, relist, seeing, stock, tippable } from './shop/base.mjs';
+import { OURS, PICTURE, PLACE, SHOP, acting, dayOf, items, member, openNow, picture, pictured, relist, seeing, stock, tippable } from './shop/base.mjs';
 import * as orders from './shop/orders.mjs';
 import * as sales from './shop/sales.mjs';
 import * as till from './shop/till.mjs';
@@ -20,6 +20,8 @@ CREATE TABLE shops(org TEXT PRIMARY KEY REFERENCES principals(id), head TEXT NOT
 CREATE INDEX shops_head ON shops(head);
 CREATE TABLE shop_items(id TEXT PRIMARY KEY, shop TEXT NOT NULL REFERENCES shops(org), name TEXT NOT NULL, about TEXT NOT NULL, section TEXT NOT NULL, price INTEGER NOT NULL CHECK(price>0), member_price INTEGER CHECK(member_price IS NULL OR (member_price>0 AND member_price<price)), tax INTEGER NOT NULL CHECK(tax>=0), options TEXT NOT NULL, other TEXT, adult INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('on','sold-out','off')), counted INTEGER NOT NULL CHECK(counted IN (0,1)), on_hand INTEGER NOT NULL DEFAULT 0 CHECK(on_hand>=0), reserved INTEGER NOT NULL DEFAULT 0 CHECK(reserved>=0), at INTEGER NOT NULL, CHECK(reserved<=on_hand)) STRICT;
 CREATE INDEX shop_items_shop ON shop_items(shop);
+CREATE TABLE shop_pictures(ref TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES principals(id), mime TEXT NOT NULL CHECK(mime IN ('image/jpeg','image/png','image/webp')), bytes BLOB NOT NULL, at INTEGER NOT NULL) STRICT;
+CREATE INDEX shop_pictures_owner ON shop_pictures(owner);
 CREATE TABLE shop_stock_log(n INTEGER PRIMARY KEY, item TEXT NOT NULL, hand INTEGER NOT NULL, held INTEGER NOT NULL, why TEXT NOT NULL, ref TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
 CREATE INDEX shop_stock_log_item ON shop_stock_log(item);
 CREATE TABLE shop_discounts(id TEXT PRIMARY KEY, shop TEXT NOT NULL, name TEXT NOT NULL, es TEXT NOT NULL, percent INTEGER NOT NULL CHECK(percent BETWEEN 0 AND 90), amount INTEGER NOT NULL CHECK(amount>=0), min INTEGER NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('on','ended')), CHECK((percent=0)<>(amount=0)), CHECK(amount=0 OR min>amount)) STRICT;
@@ -49,6 +51,8 @@ CREATE TABLE shop_charges(id TEXT PRIMARY KEY, shop TEXT NOT NULL, person TEXT N
 CREATE INDEX shop_charges_code ON shop_charges(code,state);
 CREATE INDEX shop_charges_shop ON shop_charges(shop,person,at);
 CREATE TABLE shop_charge_seen(charge TEXT NOT NULL, person TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(charge,person)) STRICT, WITHOUT ROWID;
+CREATE TABLE shop_misses(person TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+CREATE INDEX shop_misses_at ON shop_misses(at);
 CREATE TABLE shop_invoices(id TEXT PRIMARY KEY, shop TEXT NOT NULL, payer TEXT NOT NULL, person TEXT NOT NULL, number INTEGER NOT NULL, title TEXT NOT NULL, lines TEXT NOT NULL, off TEXT, tax INTEGER NOT NULL, tax_label TEXT NOT NULL, total INTEGER NOT NULL CHECK(total>0), paid INTEGER NOT NULL DEFAULT 0 CHECK(paid>=0), due_at INTEGER NOT NULL, note TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('open','paid','void')), why TEXT, at INTEGER NOT NULL, CHECK(paid<=total), UNIQUE(shop,number)) STRICT;
 CREATE INDEX shop_invoices_payer ON shop_invoices(payer);
 CREATE TABLE used_items(id TEXT PRIMARY KEY, seller TEXT NOT NULL REFERENCES principals(id), person TEXT NOT NULL, title TEXT NOT NULL, about TEXT NOT NULL, condition TEXT NOT NULL, price INTEGER NOT NULL CHECK(price>0), lang TEXT NOT NULL, area TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('open','held','sold','closed')), agreement TEXT, at INTEGER NOT NULL, until INTEGER NOT NULL, CHECK((agreement IS NOT NULL)=(state='held'))) STRICT;
@@ -247,7 +251,8 @@ const commands = {
       const owner = ctx.db.val('SELECT shop FROM shop_items WHERE id=?', f.ref) ?? ctx.db.val('SELECT seller FROM used_items WHERE id=?', f.ref) ?? ctx.db.val('SELECT owner FROM rent_items WHERE id=?', f.ref);
       need(owner === ctx.actor, 'NOT_FOUND', 'Add the photo to something you are selling.', 'Agrega la foto a algo que tú vendes.', { status: 404 });
       if (ctx.membership && f.ref.startsWith('it_')) need(ctx.membership.scopes.includes('publish'), 'NOT_ALLOWED', 'Your role here does not change the menu.', 'Tu función aquí no cambia el menú.', { status: 403 });
-      return { blob: picture(ctx, f.ref, f) };
+      picture(ctx, f.ref, f);
+      return { ref: f.ref };
     },
   },
   /** Show one item to people nearby. It leaves the list by itself when it runs out. */
@@ -358,7 +363,7 @@ const views = {
       const shop = SHOP.need(ctx.db, find(ctx, f.shop).id);
       const card = P.card(ctx.db, shop.org);
       const all = items.of(ctx.db, shop.org);
-      const pics = new Set(ctx.db.all("SELECT ref FROM blobs WHERE owner=? AND ref LIKE 'it_%'", shop.org).map((b) => b.ref));
+      const pics = new Set(ctx.db.all('SELECT ref FROM shop_pictures WHERE owner=?', shop.org).map((b) => b.ref));
       return {
         id: shop.org, card, about: P.get(ctx.db, shop.org).about, state: shop.state, spot: shop.spot, area: shop.area, hours: shop.hours, tz: shop.tz, now: ctx.now, open: openNow(shop.hours, ctx.now, shop.tz), paused: shop.paused, taxLabel: shop.taxLabel, minOrder: shop.minOrder, keepPct: shop.keepPct, acceptMin: shop.acceptMin,
         regular: member(ctx.db, shop, ctx.actor), hasMemberPrices: all.some((i) => i.member_price),
@@ -434,7 +439,7 @@ const views = {
         signing: has('staff', 'treasury') ? db.val("SELECT COUNT(*) FROM shop_shifts WHERE shop=? AND state='waiting' AND person<>? AND closed_by<>?", s.org, ctx.person, ctx.person) : 0,
         shift: db.get("SELECT id,opened_at FROM shop_shifts WHERE shop=? AND person=? AND state='open'", s.org, ctx.person) ?? null,
         money: has('treasury') ? { available: journal.balance(db, s.org, 'available', 'USD'), today: db.val('SELECT COALESCE(SUM(amount),0) FROM shop_sales WHERE shop=? AND day=?', s.org, day) } : null,
-        items: items.of(db, s.org).map((i) => ({ ...menuItem(i), sold: i.state === 'sold-out', counted: i.counted, onHand: i.on_hand, reserved: i.reserved, left: i.left, photo: !!db.get('SELECT 1 FROM blobs WHERE ref=?', i.id), posted: (() => { const p = FEED.get(db, i.id); return p && p.state !== 'closed' && p.expires_at > ctx.now ? p.expires_at : null; })() })),
+        items: items.of(db, s.org).map((i) => ({ ...menuItem(i), sold: i.state === 'sold-out', counted: i.counted, onHand: i.on_hand, reserved: i.reserved, left: i.left, photo: pictured(db, i.id), posted: (() => { const p = FEED.get(db, i.id); return p && p.state !== 'closed' && p.expires_at > ctx.now ? p.expires_at : null; })() })),
         discounts: has('publish') ? db.all("SELECT * FROM shop_discounts WHERE shop=? AND state='on' AND ends_at>?", s.org, ctx.now) : [],
         members: has('publish', 'treasury') ? db.val('SELECT COUNT(*) FROM shop_regulars WHERE head=? AND left_at IS NULL', s.head) : null,
         staff: has('staff') ? db.all('SELECT m.person,m.title,m.scopes,m.joined_at,t.tips,t.refund_each,t.refund_day FROM members m LEFT JOIN shop_team t ON t.shop=m.org AND t.person=m.person WHERE m.org=? AND m.ended_at IS NULL ORDER BY m.joined_at', s.org).map((m) => ({ ...m, scopes: JSON.parse(m.scopes), name: P.card(db, m.person).name })) : null,
@@ -446,7 +451,7 @@ const views = {
     who: 'anyone',
     fields: { ref: ID },
     run(ctx, f) {
-      const b = /^(it|us|rn)_/.test(f.ref) && ctx.db.get('SELECT mime,bytes FROM blobs WHERE ref=?', f.ref);
+      const b = ctx.db.get('SELECT mime,bytes FROM shop_pictures WHERE ref=?', f.ref);
       need(b, 'NOT_FOUND', 'There is no picture.', 'No hay foto.', { status: 404 });
       return { mime: b.mime, data: Buffer.from(b.bytes).toString('base64') };
     },
