@@ -18,7 +18,7 @@ const VENDOR = {
   '/vendor/qr.js': join(PKG, 'qrcode-generator/dist/qrcode.mjs'),
   '/shared.mjs': join(HERE, 'shared.mjs'),
 };
-const VENDOR_TREE = { '/vendor/webauthn/': join(PKG, '@simplewebauthn/browser/esm') };
+const VENDOR_TREE = { '/vendor/webauthn/': join(PKG, '@simplewebauthn/browser/esm'), '/vendor/icons/': join(PKG, 'lucide/dist/esm/icons') };
 const HEADERS = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',

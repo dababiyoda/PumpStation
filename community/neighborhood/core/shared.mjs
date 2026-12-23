@@ -48,7 +48,9 @@ export function money(amount, asset = 'USD', lang = 'en') {
   const n = amount / 10 ** scale;
   const whole = amount % 10 ** scale === 0;
   if (asset === 'PLAY') return `${n.toLocaleString(lang)} ${lang === 'es' ? 'fichas' : 'chips'}`;
-  return new Intl.NumberFormat(lang === 'es' ? 'es-CO' : 'en-US', { style: 'currency', currency: asset, currencyDisplay: asset === 'USD' && lang === 'en' ? 'symbol' : 'code', minimumFractionDigits: whole ? 0 : scale, maximumFractionDigits: scale }).format(n);
+  // Dollars read as $65 to a Spanish speaker in Tampa too. Any other currency always names itself.
+  const usd = asset === 'USD';
+  return new Intl.NumberFormat(usd ? (lang === 'es' ? 'es-US' : 'en-US') : lang === 'es' ? 'es-CO' : 'en-US', { style: 'currency', currency: asset, currencyDisplay: usd ? 'narrowSymbol' : 'code', minimumFractionDigits: whole ? 0 : scale, maximumFractionDigits: scale }).format(n);
 }
 export const when = (at, lang = 'en', tz = 'America/New_York') =>
   new Intl.DateTimeFormat(lang === 'es' ? 'es-CO' : 'en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at);
@@ -72,18 +74,23 @@ export const EVIDENCE = {
  * What an agreement means, in ordinary sentences, derived only from its structured terms. The same function
  * produces both languages, so neither party reads a different deal.
  */
-export function explain(t, lang = 'en', names = {}, tz) {
+export function explain(t, lang = 'en', names = {}, tz, me) {
   const es = lang === 'es';
   const $ = (n) => money(n, t.asset, lang);
-  const who = (id) => names[id] ?? id;
+  const who = (id) => (id === me ? (es ? 'tú' : 'you') : (names[id] ?? id));
   const list = (xs) => new Intl.ListFormat(es ? 'es' : 'en').format(xs);
   const lines = [];
   const add = (key, en, sp) => lines.push({ key, text: es ? sp : en });
   if (t.funding === 'none') add('pay', 'No money is part of this agreement.', 'Este acuerdo no incluye dinero.');
   else {
     const split = t.payees.length > 1 ? ' ' + list(t.payees.map((p) => `${who(p.who)} ${$(p.amount)}`)) + '.' : '';
-    const to = t.payees.length > 1 ? (es ? 'el grupo' : 'the group') : t.payees[0]?.who ? who(t.payees[0].who) : es ? 'quien haga el trabajo' : 'the person who does it';
-    add('pay', `${who(t.payer)} pays ${to} ${$(t.amount)}.${split}`, `${who(t.payer)} paga ${$(t.amount)} a ${to}.${split}`);
+    const one = t.payees.length === 1 ? t.payees[0].who : null;
+    const to = one ? who(one) : t.payees.length ? (es ? 'el grupo' : 'the group') : es ? 'quien haga el trabajo' : 'the person who does it';
+    add(
+      'pay',
+      t.payer === me ? `You pay ${to} ${$(t.amount)}.${split}` : `${who(t.payer)} pays ${to} ${$(t.amount)}.${split}`,
+      t.payer === me ? `Pagas ${$(t.amount)} a ${to}.${split}` : one === me ? `${who(t.payer)} te paga ${$(t.amount)}.` : `${who(t.payer)} paga ${$(t.amount)} a ${to}.${split}`
+    );
     if (t.deposit) add('deposit', `${$(t.deposit)} of that is a deposit. It comes back when the item is returned as agreed.`, `${$(t.deposit)} de esa suma es un depósito. Se devuelve cuando el artículo regresa según lo acordado.`);
     add('fee', t.fee ? `Platform fee: ${$(t.fee)}, paid by ${who(t.payer)}. It cannot change after you agree.` : 'Platform fee: $0. It cannot change after you agree.', t.fee ? `Comisión: ${$(t.fee)}, la paga ${who(t.payer)}. No puede cambiar después de aceptar.` : 'Comisión de la plataforma: $0. No puede cambiar después de aceptar.');
     if (t.funding === 'reserved') add('funding', 'The money is set aside before work starts. Neither side can take it alone.', 'El dinero se aparta antes de empezar. Ninguna parte puede tomarlo por su cuenta.');
@@ -94,12 +101,19 @@ export function explain(t, lang = 'en', names = {}, tz) {
   if (t.startAt) add('start', `Starts ${when(t.startAt, 'en', tz)}.`, `Empieza: ${when(t.startAt, 'es', tz)}.`);
   add('due', `Finish before ${when(t.dueAt, 'en', tz)}.`, `Terminar antes de: ${when(t.dueAt, 'es', tz)}.`);
   add('review', `After proof is sent, there are ${t.reviewHours} hours to approve, ask for a fix or object. If nobody answers in time, the money stays held and an independent person decides.`, `Al enviar la prueba hay ${t.reviewHours} horas para aprobar, pedir un arreglo u objetar. Si nadie responde a tiempo, el dinero sigue apartado y decide una persona independiente.`);
-  if (t.funding !== 'none')
+  if (t.funding !== 'none') {
+    const mine = t.payer === me;
+    const late = t.funding === 'reserved' ? t.lateCancelPay : 0;
+    const owes = late
+      ? [`if ${mine ? 'you cancel' : who(t.payer) + ' cancels'}, ${$(late)} is still paid`, `si ${mine ? 'cancelas tú' : 'cancela ' + who(t.payer)}, igual se pagan ${$(late)}`]
+      : [`${mine ? 'you' : who(t.payer)} can still cancel and nothing is charged`, `${mine ? 'puedes' : who(t.payer) + ' puede'} cancelar sin costo`];
+    const cap = (x) => x[0].toUpperCase() + x.slice(1);
     add(
       'cancel',
-      t.cancelFreeUntil ? `Either side can cancel for free before ${when(t.cancelFreeUntil, 'en', tz)}. After that, if ${who(t.payer)} cancels, ${$(t.lateCancelPay)} is still paid.` : `If ${who(t.payer)} cancels after you agree, ${$(t.lateCancelPay)} is still paid. The other side can step away before sending proof and nothing is charged.`,
-      t.cancelFreeUntil ? `Cualquiera puede cancelar gratis antes de: ${when(t.cancelFreeUntil, 'es', tz)}. Después, si cancela ${who(t.payer)}, igual se pagan ${$(t.lateCancelPay)}.` : `Si ${who(t.payer)} cancela después de aceptar, igual se pagan ${$(t.lateCancelPay)}. La otra parte puede retirarse antes de enviar la prueba sin costo.`
+      `${t.cancelFreeUntil && late ? `Either side can cancel for free before ${when(t.cancelFreeUntil, 'en', tz)}. After that, ${owes[0]}.` : `${cap(owes[0])}.`} Whoever does the work can step away any time before sending proof.`,
+      `${t.cancelFreeUntil && late ? `Cualquiera puede cancelar gratis antes de: ${when(t.cancelFreeUntil, 'es', tz)}. Después, ${owes[1]}.` : `${cap(owes[1])}.`} Quien hace el trabajo puede retirarse en cualquier momento antes de enviar la prueba.`
     );
+  }
   add('remedy', 'If you disagree, an independent reviewer who knows neither of you decides, and either side can appeal once to someone else.', 'Si no están de acuerdo, decide una persona independiente que no conoce a ninguno, y cualquiera puede apelar una vez ante otra persona.');
   add('governs', `The ${t.lang === 'es' ? 'Spanish' : 'English'} wording above “Done when” decides if translations differ.`, `Si las traducciones difieren, vale el texto en ${t.lang === 'es' ? 'español' : 'inglés'} de «Termina cuando».`);
   return lines;

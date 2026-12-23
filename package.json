@@ -15,6 +15,10 @@
     "community:install": "npm --prefix community ci --ignore-scripts && npm --prefix community/chain ci --ignore-scripts",
     "community": "node community/server.mjs",
     "test:community": "npm --prefix community test && npm --prefix community/chain test",
-    "community:report": "node community/report.mjs"
+    "community:report": "node community/report.mjs",
+    "neighborhood": "node --disable-warning=ExperimentalWarning community/neighborhood/serve.mjs",
+    "neighborhood:console": "node --disable-warning=ExperimentalWarning community/neighborhood/console.mjs",
+    "test:neighborhood": "node --disable-warning=ExperimentalWarning --test \"community/neighborhood/test/*.test.mjs\"",
+    "test:neighborhood:browser": "node --disable-warning=ExperimentalWarning --test \"community/neighborhood/test/browser/*.browser.mjs\""
   }
 }
