@@ -24,7 +24,10 @@ Claim the flower stand job as Maya, submit a work note and switch to Nico to app
 Switch back to Maya and open the paid receipt in Wallet to replay it in a local Ethereum VM.
 Run `npm run test:community` for the application and contract tests.
 
-**This is a local simulation.** Use fictional data. Anyone at this computer can choose a test role.
+For separate sessions, run `node community/server.mjs --accounts --mirror` and open [private practice](http://127.0.0.1:4318/). Read the operator instructions in [community/README.md](community/README.md#independent-accounts).
+Try a private agreement, a friend challenge or a simulated courier request. Use separate profiles and one code per participant.
+
+**This is a local simulation.** Use fictional data. Only the tutorial offers a role picker.
 All funds and actors are synthetic. Nothing is transmitted to a chain, blog or payment service.
 Wallet login below runs separately and grants no rights in the community simulation.
 Read [the walkthrough, limits and recovery procedure](community/README.md)
