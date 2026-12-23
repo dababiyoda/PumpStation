@@ -276,6 +276,6 @@ export const views = {
 export function audits(db) {
   const bad = [];
   for (const v of db.all('SELECT * FROM shop_invoices')) if (db.val('SELECT COALESCE(SUM(amount),0) FROM shop_sales WHERE source=?', v.id) !== v.paid || (v.state === 'paid') !== (v.paid === v.total)) bad.push({ check: 'bill-paid-figure', id: v.id });
-  for (const c of db.all('SELECT c.id,c.state,COUNT(s.id) AS n FROM shop_charges c LEFT JOIN shop_sales s ON s.source=c.id GROUP BY c.id')) if (c.n !== (c.state === 'paid' ? 1 : 0)) bad.push({ check: 'request-paid-once', id: c.id });
+  for (const c of db.all('SELECT c.id,c.state,COUNT(s.id) AS n,COUNT(CASE WHEN s.id=c.sale AND s.buyer=c.paid_by THEN 1 END) AS own FROM shop_charges c LEFT JOIN shop_sales s ON s.source=c.id GROUP BY c.id')) if (c.n !== (c.state === 'paid' ? 1 : 0) || c.own !== c.n) bad.push({ check: 'request-paid-once', id: c.id });
   return bad;
 }

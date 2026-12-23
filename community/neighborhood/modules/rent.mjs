@@ -25,6 +25,11 @@ const item = (db, x) => db.get('SELECT * FROM rent_items WHERE id=?', x);
 const units = (r, from, to) => Math.ceil((to - from) / UNIT[r.per]);
 const named = (ctx, who) => P.card(ctx.db, who).name;
 const word = (r, n, es) => (es ? { hour: n === 1 ? 'hora' : 'horas', day: n === 1 ? 'día' : 'días' } : { hour: n === 1 ? 'hour' : 'hours', day: n === 1 ? 'day' : 'days' })[r.per];
+/** A list shows a price with no room for its unit, so the title carries it: "$15" alone could be an hour, a day or the thing itself. */
+const listed = (r) => {
+  const as = (es) => ({ title: `${r.title}, ${es ? 'por' : 'per'} ${word(r, 1, es)}`, scope: r.about });
+  return { ...as(r.lang === 'es'), other: { ...as(r.lang !== 'es'), machine: false } };
+};
 
 /** Nothing can be promised twice. A thing still out past its time stays busy until it is back. */
 function clash(db, r, from, to, now) {
@@ -98,7 +103,7 @@ const commands = {
       const r = id('rn');
       const until = ctx.now + f.days * DAY;
       ctx.db.run("INSERT INTO rent_items(id,owner,person,title,about,price,per,deposit,late_fee,cancel_hours,spot,lang,area,state,at,until) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'on',?,?)", r, ctx.actor, ctx.person, f.title, f.about, f.price, f.per, f.deposit, f.lateFee, f.cancelHours, f.spot, f.lang, f.area, ctx.now, until);
-      FEED.publish(ctx, { ref: r, kind: 'rental', by: ctx.actor, title: f.title, body: f.about, lang: f.lang, asset: 'USD', amount: f.price, lat: coarse(f.at.lat / 1e6), lon: coarse(f.at.lon / 1e6), area: f.area, expiresAt: until, econ: { payer: 'the-customer', beneficiary: ctx.actor, value: f.price, source: 'set-aside-when-booked', agreement: 'ps.terms.v1', proof: 'note', deadline: until, remedy: 'independent-review-and-appeal' } });
+      FEED.publish(ctx, { ref: r, kind: 'rental', by: ctx.actor, title: listed(f).title, body: f.about, lang: f.lang, other: listed(f).other, asset: 'USD', amount: f.price, lat: coarse(f.at.lat / 1e6), lon: coarse(f.at.lon / 1e6), area: f.area, expiresAt: until, econ: { payer: 'the-customer', beneficiary: ctx.actor, value: f.price, source: 'set-aside-when-booked', agreement: 'ps.terms.v1', proof: 'note', deadline: until, remedy: 'independent-review-and-appeal' } });
       ctx.emit({ item: r });
       return { item: r };
     },
@@ -114,7 +119,7 @@ const commands = {
       const next = { about: f.about ?? r.about, price: f.price ?? r.price, deposit: f.deposit ?? r.deposit, late_fee: f.lateFee ?? r.late_fee, spot: f.spot ?? r.spot };
       need(!next.late_fee || next.deposit, 'INPUT', 'A late charge comes out of the deposit, so ask for a deposit too.', 'El cargo por demora sale del depósito, así que pide también un depósito.', { status: 400 });
       ctx.db.run('UPDATE rent_items SET about=?,price=?,deposit=?,late_fee=?,spot=? WHERE id=?', next.about, next.price, next.deposit, next.late_fee, next.spot, r.id);
-      FEED.update(ctx, r.id, { body: next.about, amount: next.price, econ: JSON.stringify({ ...JSON.parse(FEED.get(ctx.db, r.id).econ), value: next.price }) });
+      FEED.update(ctx, r.id, { body: next.about, other: JSON.stringify(listed({ ...r, ...next }).other), amount: next.price, econ: JSON.stringify({ ...JSON.parse(FEED.get(ctx.db, r.id).econ), value: next.price }) });
       return { item: r.id };
     },
   },

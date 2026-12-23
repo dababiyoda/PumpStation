@@ -5,7 +5,7 @@
 .shop-pic img { width: 100%; height: 100%; object-fit: cover; }
 .shop-pic.big { width: 100%; height: auto; aspect-ratio: 4 / 3; max-height: 340px; border-radius: var(--r); }
 .shop-item { text-align: left; }
-.shop-item > .shop-pic { flex: none; }
+.item > .shop-pic.shop-pic { flex: none; display: block; }
 .shop-price b { color: var(--ink); font-size: 16px; }
 .shop-order > a { flex: 1; display: grid; overflow-wrap: anywhere; min-height: 44px; }
 .shop-order small, .shop-item small { color: var(--sub); }

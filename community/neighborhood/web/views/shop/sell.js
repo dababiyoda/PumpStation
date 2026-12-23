@@ -435,6 +435,7 @@ function team(d) {
 }
 
 /* ---------- the day ---------- */
+const times = (n) => (n === 1 ? t('1 sale', '1 venta') : t(`${n} sales`, `${n} ventas`));
 async function report(d, { day: on }) {
   const r = await view('shop.day', on ? { day: on } : {}, d.id);
   const get = (k) => r.checks.find((c) => c.key === k).records;
@@ -446,11 +447,11 @@ async function report(d, { day: on }) {
     h('p.shop-back.shop-noprint', link(d.name, at(d), { ic: 'arrow-left' })),
     dayPick(d, 'day', r),
     h('dl.shop-bill', row(t('Money at the start', 'Dinero al empezar'), r.opening), row(t('Sales', 'Ventas'), get('sales')), row(t('Returned to buyers', 'Devuelto a compradores'), get('refunds')), row(t('Taken out', 'Retirado'), get('taken')), r.otherTotal || r.other.length ? row(t('Other movements', 'Otros movimientos'), r.otherTotal) : '', row(t('Money at the end', 'Dinero al terminar'), r.closing, 'sum')),
-    h('p', { class: ok ? 'note' : 'note bad', role: 'status' }, icon(ok ? 'circle-check' : 'triangle-alert'), ok ? t('These records match the money record to the cent.', 'Estos registros coinciden al centavo con el registro del dinero.') : t(`These records are off by ${money(Math.abs(r.difference))}. Do not close the books. Ask for help.`, `Hay una diferencia de ${money(Math.abs(r.difference))}. No cierres las cuentas. Pide ayuda.`)),
-    r.kinds.length ? section(t('Where it came from', 'De dónde vino'), h('dl.facts', r.kinds.map((k) => h('div', h('dt', KIND()[k.kind]), h('dd.num', `${money(k.amount)} · ${k.n}`))))) : '',
+    h('p', { class: ok ? 'note' : 'note bad', role: 'status' }, icon(ok ? 'circle-check' : 'triangle-alert'), h('span', ok ? t('These records match the money record to the cent.', 'Estos registros coinciden al centavo con el registro del dinero.') : t(`These records are off by ${money(Math.abs(r.difference))}. Do not close the books. Ask for help.`, `Hay una diferencia de ${money(Math.abs(r.difference))}. No cierres las cuentas. Pide ayuda.`))),
+    r.kinds.length ? section(t('Where it came from', 'De dónde vino'), h('dl.facts', r.kinds.map((k) => h('div', h('dt', KIND()[k.kind]), h('dd.num', `${money(k.amount)} · ${times(k.n)}`))))) : '',
     section(t('Inside those sales', 'Dentro de esas ventas'), facts([[t(`${common(r.tax.label)}, as you entered it`, `${common(r.tax.label)}, como lo escribiste`), money(r.tax.sold)], r.tax.returned ? [t(`${common(r.tax.label)} returned`, `${common(r.tax.label)} devuelto`), money(r.tax.returned)] : null, [t('Discounts given', 'Descuentos dados'), money(r.discounts)]])),
     r.tips.length ? section(t('Tips, not counted as sales', 'Propinas, no cuentan como ventas'), h('p.muted', t('They went straight to each person.', 'Fueron directo a cada persona.')), facts(r.tips.map((x) => [x.name, money(x.amount)]))) : '',
-    r.people.length ? section(t('Who sold', 'Quién vendió'), facts(r.people.map((p) => [p.name, `${money(p.amount)} · ${p.n}`]))) : '',
+    r.people.length ? section(t('Who sold', 'Quién vendió'), facts(r.people.map((p) => [p.name, `${money(p.amount)} · ${times(p.n)}`]))) : '',
     r.shifts.length ? section(t('Drawers', 'Cajas'), h('div.list', r.shifts.map((x) => h('details', h('summary', h('span', x.name), ' ', x.state === 'open' ? tag(t('Open', 'Abierta'), 'warm') : variance(x.variance)), shiftBox(x))))) : '',
     r.open ? h('p.muted', t(`${money(r.open)} more is set aside in open orders. It is not yours yet, so it is not in this report.`, `Hay ${money(r.open)} más apartados en pedidos abiertos. Aún no son tuyos, así que no están en este reporte.`)) : '',
     h('div.actions.menu.shop-noprint', btn(t('Take money out', 'Retirar dinero'), takeOut, { ic: 'hand-coins' }), btn(t('Print', 'Imprimir'), () => print(), { ic: 'printer' }))

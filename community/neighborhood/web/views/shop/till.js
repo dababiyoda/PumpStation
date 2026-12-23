@@ -125,7 +125,7 @@ async function waiting(d, id) {
     h('p.by', h('span', c.reason), c.named ? tag(t(`Only ${c.named}`, `Solo ${c.named}`), '', 'user-round') : ''),
     c.offline
       ? h('p.note.bad', { role: 'alert' }, icon('wifi-off'), h('span', t('You are offline, so this phone cannot know if it was paid. Treat it as not paid.', 'Sin conexión, este teléfono no puede saber si se pagó. Considéralo no pagado.')), btn(t('Check again', 'Revisar otra vez'), refresh, { kind: 'small' }))
-      : h('p.note', { role: 'status' }, icon('clock'), h('span', t('Not paid yet. This page changes by itself when it is.', 'Aún no está pagado. Esta página cambia sola cuando se pague.')), tag(until(c.until))),
+      : h('p.note', { role: 'status' }, icon('clock'), h('span', t('Not paid yet. This page changes by itself when it is.', 'Aún no está pagado. Esta página cambia sola cuando se pague.'), h('br'), t(`The code stops working ${until(c.until)}.`, `El código deja de servir ${until(c.until)}.`))),
     mine
       ? [
           h('div.shop-code', qr(address, t('QR code that opens this payment', 'Código QR que abre este cobro')), h('div', h('p.muted', t('Or type these numbers in Pay with a code', 'O escribe estos números en Pagar con un código')), h('p.shop-digits', { 'aria-label': mine.code.split('').join(' ') }, mine.code.slice(0, 3), h('i'), mine.code.slice(3)))),

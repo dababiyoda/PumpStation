@@ -604,3 +604,41 @@ test('owners cannot buy from themselves, staff cannot serve themselves, and clos
   await assert.rejects(place(sam, s.shop, line), refused('CLOSED'));
   clean(w);
 });
+
+test('the checks behind every report notice a figure that was changed by hand', async (t) => {
+  const w = await town(t);
+  const rosa = await w.phone('rosa');
+  const sam = await w.phone('sam', 'Sam', { usd: 20000 });
+  const s = await cart(w, rosa);
+  const as = { as: s.shop };
+  const { shift } = await rosa.do('shop.shift_open', { float: 1000 }, as);
+  const { key, charge } = await rosa.do('shop.charge', { reason: 'Lunch', amount: 1200, tips: true }, as);
+  const { sale } = await sam.do('shop.charge_pay', (await look(sam, key)).input);
+  const { refund } = await rosa.do('shop.refund', { sale, amount: 200, before: 0, reason: 'No drink' }, as);
+  await rosa.do('shop.cash', { kind: 'sale', amount: 500 }, as);
+  await rosa.do('shop.shift_close', { shift, counted: 1500, reason: '' }, as);
+  const { invoice } = await rosa.do('shop.invoice', { to: '@sam', title: 'Catering', lines: [{ name: 'Trays', qty: 2, unit: 3000 }], tax: 0, dueAt: w.clock.at + DAY }, as);
+  await sam.do('shop.invoice_pay', { invoice, amount: 2500, digest: (await sam.view('shop.invoice', { invoice, amount: 2500 })).digest });
+  const order = await place(sam, s.shop, [{ item: s.taco, qty: 2, options: CHICKEN }]);
+  clean(w);
+
+  const { db } = w.engine;
+  for (const [table, id, column, wrong, check] of [
+    ['shop_sales', sale, 'amount', 1201, 'sale-not-what-was-paid'],
+    ['shop_sales', sale, 'amount', 1201, 'day-differs-from-journal'],
+    ['shop_refunds', refund, 'amount', 199, 'refund-not-what-was-paid'],
+    ['shop_shifts', shift, 'counted', 1400, 'closed-shift-changed'],
+    ['shop_invoices', invoice, 'paid', 2400, 'bill-paid-figure'],
+    ['shop_charges', charge, 'sale', null, 'request-paid-once'],
+    ['shop_items', s.taco, 'on_hand', 11, 'stock-differs-from-its-record'],
+    ['shop_items', s.taco, 'reserved', 1, 'promised-stock-has-no-order'],
+    ['shop_orders', order, 'state', 'accepted', 'order-and-agreement-disagree'],
+  ]) {
+    const was = db.val(`SELECT ${column} FROM ${table} WHERE id=?`, id);
+    db.run(`UPDATE ${table} SET ${column}=? WHERE id=?`, wrong, id);
+    const found = w.engine.audit().problems.map((p) => p.check);
+    db.run(`UPDATE ${table} SET ${column}=? WHERE id=?`, was, id);
+    assert.ok(found.includes(check), `${table}.${column} was changed and the checks said ${JSON.stringify(found)}`);
+  }
+  clean(w);
+});

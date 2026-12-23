@@ -283,7 +283,7 @@ export const views = {
 export function audits(db) {
   const bad = [];
   for (const u of db.all("SELECT * FROM used_items WHERE state='held'")) if (db.val("SELECT COUNT(*) FROM used_deals WHERE listing=? AND state IN ('agreed','handed')", u.id) !== 1) bad.push({ check: 'one-buyer-per-thing', id: u.id });
-  for (const u of db.all('SELECT listing AS id,COUNT(*) AS n FROM used_deals WHERE state=? GROUP BY listing HAVING n>1', 'done')) bad.push({ check: 'sold-twice', id: u.id });
-  for (const d of db.all("SELECT * FROM used_deals WHERE state='done'")) if (paidTo(db, d.id, d.seller) > d.amount) bad.push({ check: 'seller-overpaid', id: d.id });
+  for (const u of db.all("SELECT u.id FROM used_items u LEFT JOIN used_deals d ON d.listing=u.id AND d.state='done' GROUP BY u.id HAVING COUNT(d.id)<>(u.state='sold')")) bad.push({ check: 'sold-once', id: u.id });
+  for (const d of db.all('SELECT * FROM used_deals WHERE ended_at IS NOT NULL')) if (paidTo(db, d.id, d.seller) + paidTo(db, d.id, d.buyer, 'refund') !== d.amount) bad.push({ check: 'used-money-not-all-settled', id: d.id });
   return bad;
 }

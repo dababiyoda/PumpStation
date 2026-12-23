@@ -203,6 +203,8 @@ test('nobody can book the same days twice, not even at the same instant', async 
   // A price that changed after the page was opened is never charged under the old yes.
   const stale = await book(ben, item, end + 2 * DAY, end + 3 * DAY);
   await ana.do('rent.edit', { item, price: 2500 });
+  const [post] = (await ana.view('feed', { kinds: ['rental'] })).list;
+  assert.deepEqual([post.title, post.other.title, post.amount], ['Hammer drill, per day', 'Hammer drill, por día', 2500]);
   await assert.rejects(stale.send(), refused('STALE'));
   clean(w);
 });
@@ -337,5 +339,32 @@ test('a booking nobody picks up returns everything, and cancelling late costs on
   await ben.do('rent.back', { booking: five.booking, ...OK });
   await ana.do('rent.received', { booking: five.booking, ...OK });
   assert.equal(await money(ben), 30000 - 1500 - 15000);
+  clean(w);
+});
+
+test('the checks behind used sales and rentals notice a row that was changed by hand', async (t) => {
+  const w = await town(t);
+  const { ana, ben, item, booking } = await lent(w);
+  const { listing } = await ana.do('used.list', BIKE);
+  const { deal } = await (await buy(ben, listing, 12000, w.clock.at + 5 * HOUR)).send();
+  await ben.do('used.take', { deal });
+  const later = w.clock.at + 5 * DAY;
+  const { booking: next } = await (await book(ben, item, later, later + DAY)).send();
+  clean(w);
+
+  const { db } = w.engine;
+  for (const [table, id, column, wrong, check] of [
+    ['used_deals', deal, 'amount', 1, 'used-money-not-all-settled'],
+    ['used_items', listing, 'state', 'closed', 'sold-once'],
+    ['rent_bookings', booking, 'deposit', 5999, 'rental-money-held'],
+    ['rent_bookings', booking, 'state', 'booked', 'rental-money-held'],
+    ['rent_bookings', next, 'from_at', w.clock.at, 'booked-twice'],
+  ]) {
+    const was = db.val(`SELECT ${column} FROM ${table} WHERE id=?`, id);
+    db.run(`UPDATE ${table} SET ${column}=? WHERE id=?`, wrong, id);
+    const found = w.engine.audit().problems.map((p) => p.check);
+    db.run(`UPDATE ${table} SET ${column}=? WHERE id=?`, was, id);
+    assert.ok(found.includes(check), `${table}.${column} was changed and the checks said ${JSON.stringify(found)}`);
+  }
   clean(w);
 });
