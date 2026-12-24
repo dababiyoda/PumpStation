@@ -1,0 +1,17 @@
+{
+  "name": "pumpstation-community",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "chess.js": "1.4.0",
+    "lucide": "0.562.0",
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "playwright-core": "1.62.1"
+  }
+}

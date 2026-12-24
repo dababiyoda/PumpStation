@@ -10,13 +10,33 @@ protection, coordination, ownership, proof or settlement function.
 Security is not an audit performed before launch here. It is the admission
 criterion for every feature, enforced by code in CI.
 
+## Try the community app
+
+Run from the repository root with Node 22.13+ or 24 and npm.
+
+```sh
+npm run community:install
+npm run community
+```
+
+Open [the Tampa feed](http://127.0.0.1:4317/) or [the English and Spanish FIRE guide](http://127.0.0.1:4317/#learn).
+Claim the flower stand job as Maya, submit a work note and switch to Nico to approve.
+Switch back to Maya and open the paid receipt in Wallet to replay it in a local Ethereum VM.
+Run `npm run test:community` for the application and contract tests.
+
+**This is a local simulation.** Use fictional data. Anyone at this computer can choose a test role.
+All funds and actors are synthetic. Nothing is transmitted to a chain, blog or payment service.
+Wallet login below runs separately and grants no rights in the community simulation.
+Read [the walkthrough, limits and recovery procedure](community/README.md)
+and [the decision record](community/DESIGN.md).
+
 ## Status
 
-Early. The repository currently implements one feature — wallet connection —
-plus the governance machinery that decides what may be built next. The eight
-security layers described in the product doctrine are **not** built. Features
-that do not exist are registered as `PROPOSED` in the matrix with their real
-gaps, rather than described as if they were shipped.
+The sandbox implements funded work, group decisions, event entry, payment requests,
+sponsored chess, a voluntary savings guide and signed records. Separate contracts
+exercise escrow, voting, nontransferable credentials and ticket use in memory.
+The admission gate still refuses the live treasury proposal. No production
+payout, automated investment, gambling or external authority is enabled.
 
 ## The admission gate
 
@@ -48,6 +68,9 @@ gate working:
 
 ```
 ADMIT   wallet-connect          [ADMITTED]
+ADMIT   community-simulation    [ADMITTED]
+ADMIT   local-draft-delegation  [ADMITTED]
+ADMIT   local-contract-replay   [ADMITTED]
 ADMIT   shared-challenge-store  [PROPOSED]
 REJECT  treasury-multisig       [PROPOSED]
         ✗ R2  blast_radius.bounded is not true
