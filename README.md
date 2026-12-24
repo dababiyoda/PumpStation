@@ -39,14 +39,15 @@ is a suggestion. A test asserts that adding `approved_by_founder: true` to a
 failing feature does not admit it.
 
 A `PROPOSED` feature that fails is reported but does not fail the build: the
-gate is telling its author what must exist before it may ship. A `DEPLOYED`
-feature that fails is an incident and exits non-zero.
+gate is telling its author what must exist before it may ship. An `ADMITTED`
+or `DEPLOYED` feature that fails, or any status the contract does not define,
+exits non-zero.
 
 Current state — `treasury-multisig` is refused on four rules, and that is the
 gate working:
 
 ```
-ADMIT   wallet-connect          [DEPLOYED]
+ADMIT   wallet-connect          [ADMITTED]
 ADMIT   shared-challenge-store  [PROPOSED]
 REJECT  treasury-multisig       [PROPOSED]
         ✗ R2  blast_radius.bounded is not true
@@ -54,6 +55,9 @@ REJECT  treasury-multisig       [PROPOSED]
         ✗ R4  role 'treasury-agent' has no finite spending_ceiling_usd
         ✗ R7  expands financial exposure with a null max_at_risk_usd
 ```
+
+The gate reads what a record declares. It cannot tell that a declaration is
+false, and it does not look for features nobody registered. Reviewers do.
 
 ## Wallet authentication
 
@@ -83,8 +87,8 @@ The client carries no third-party scripts. React, ReactDOM, Babel and ethers
 were being loaded from two CDNs with no Subresource Integrity onto a page that
 triggers wallet signature prompts — the exact wallet-drainer path. None were
 necessary; MetaMask's injected provider does all of it. The CSP is now
-`script-src 'self'`, and the exact message plus its plain-English limits are
-shown before the wallet prompt.
+`script-src 'self'`. The page shows the exact message and its plain-English
+limits, and opens the wallet only when the user chooses "Sign this message".
 
 ## Layout
 
@@ -93,14 +97,16 @@ governance/
   admission.js                  the gate: 11 rules, no overrides
   feature-control-matrix.json   every feature and its threat-to-control record
   check.js                      CI entry point
-  test/                         33 tests, mostly attempts to sneak a feature through
+  test/                         rule tests, mostly attempts to sneak a feature through
 contracts/
   feature-control-matrix.schema.json    record shape (rules live in the gate)
 server/
   auth/siwe.js                  challenge, bind, verify, consume
+  config.js                     refuses a binding that cannot be right
+  users.js                      one record per wallet
   middleware/rate-limit.js      bounded fixed-window limiter
   superseded/                   preserved prior implementations
-  test/                         22 tests, real keys and real signatures
+  test/                         real keys, real signatures, a running server
 client/                         no third-party scripts
 docs/RECOVERY.md                per-feature recovery procedures
 ```
@@ -113,8 +119,26 @@ cd server && cp .env.example .env
 npm run dev
 ```
 
-`ALLOWED_ORIGINS` is empty by default, which **denies** all cross-origin
-requests. Set it explicitly; the previous `cors()` call reflected any origin.
+`ALLOWED_ORIGINS` is empty by default: only the site's own origin (`AUTH_URI`)
+may call the API. The previous `cors()` call allowed any origin.
+
+The database test runs when `MONGODB_TEST_URI` is set, as it is in CI. It deletes
+the `users` collection of the database that URI names.
+
+## What a login proves
+
+Control of one wallet key, once, on this site. Nothing more:
+
+| Question | Answered here? |
+|---|---|
+| Did the holder of this key sign for this site in the last five minutes? | Yes |
+| Is the caller a known participant of the institution? | No |
+| May the caller do some operation? | No: no session, token or role is issued |
+| May the caller move money? | No: no such path exists |
+| Does the caller hold founder or UNIIMENTE authority? | No: only the Kernel decides that |
+
+Smart-contract wallets (EIP-1271) cannot log in: only key-holding accounts are
+verified.
 
 ## What "secure" means here
 

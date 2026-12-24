@@ -21,34 +21,31 @@ require('dotenv').config();
 
 const { WalletAuthenticator, AuthError } = require('./auth/siwe');
 const { createRateLimiter } = require('./middleware/rate-limit');
+const { loadAuthConfig } = require('./config');
+const { findOrCreateUser } = require('./users');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/pumpstation';
-const AUTH_DOMAIN = process.env.AUTH_DOMAIN || 'localhost:3001';
-const AUTH_URI = process.env.AUTH_URI || `http://${AUTH_DOMAIN}`;
-const CHAIN_ID = Number(process.env.CHAIN_ID || 1);
+const config = loadAuthConfig();
+
+app.disable('x-powered-by');
+app.set('trust proxy', config.trustProxyHops);
 
 /**
  * Origin allowlist. The previous version called `cors()` with no arguments,
- * which reflects any origin and lets any site on the internet drive this API
- * with a user's credentials. An empty allowlist denies cross-origin requests
- * rather than falling back to permissive.
+ * which let any site on the internet drive this API. This site's own origin is
+ * always allowed; an empty ALLOWED_ORIGINS denies every other one.
  */
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
-
-app.use(cors({
-  origin(origin, callback) {
-    // Same-origin and non-browser callers send no Origin header.
-    if (!origin) return callback(null, true);
-    if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
-    return callback(new Error('origin not allowed'), false);
-  },
-  credentials: true,
-}));
+app.use((req, res, next) => {
+  const { origin } = req.headers;
+  // Non-browser callers and same-origin GETs send no Origin header.
+  if (origin && !config.allowedOrigins.has(origin)) {
+    return res.status(403).json({ error: 'origin not allowed' });
+  }
+  return next();
+});
+app.use(cors({ origin: [...config.allowedOrigins], credentials: true }));
 
 /**
  * Security headers, set directly to avoid adding a dependency for six lines.
@@ -84,10 +81,18 @@ app.use(express.json({ limit: '16kb' }));
 // working directory, so the files served depended on where node was started.
 app.use(express.static(path.join(__dirname, '..', 'client')));
 
-mongoose.connect(MONGODB_URI);
+// Requests fail after 5 seconds without a database, instead of 30.
+mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 }).catch((err) => {
+  // mongoose does not retry a failed first connection. Exit, so a supervisor
+  // restarts the process instead of leaving one that can never log anyone in.
+  console.error(`database connection failed at start: ${err.name}`);
+  process.exit(1);
+});
 
 const userSchema = new mongoose.Schema({
-  address: { type: String, unique: true, required: true, lowercase: true, index: true },
+  // No `lowercase: true`: mongoose applies it to queries too, which would hide
+  // records the previous server stored in mixed case. users.js lowercases.
+  address: { type: String, unique: true, required: true },
   email: String,
   createdAt: { type: Date, default: Date.now },
   lastLoginAt: Date,
@@ -96,10 +101,11 @@ const userSchema = new mongoose.Schema({
 const User = mongoose.model('User', userSchema);
 
 const authenticator = new WalletAuthenticator({
-  domain: AUTH_DOMAIN,
-  uri: AUTH_URI,
-  chainId: CHAIN_ID,
+  domain: config.domain,
+  uri: config.uri,
+  chainId: config.chainId,
   verifyMessage: ethers.verifyMessage,
+  checksum: ethers.getAddress,
 });
 
 // Challenge issuance is cheap per request but allocates state, so it is limited
@@ -142,15 +148,10 @@ app.post('/api/connect-wallet', verifyLimiter, async (req, res) => {
   }
 
   try {
-    const update = { lastLoginAt: new Date() };
-    if (typeof email === 'string' && EMAIL_RE.test(email)) {
-      update.email = email;
-    }
-    const user = await User.findOneAndUpdate(
-      { address: authenticated.address },
-      { $set: update, $setOnInsert: { address: authenticated.address } },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
-    );
+    const user = await findOrCreateUser(User, ethers.getAddress, {
+      address: authenticated.address,
+      email: typeof email === 'string' && email.length <= 254 && EMAIL_RE.test(email) ? email : undefined,
+    });
     return res.json({
       success: true,
       user: { address: user.address, email: user.email, createdAt: user.createdAt },
@@ -158,18 +159,28 @@ app.post('/api/connect-wallet', verifyLimiter, async (req, res) => {
   } catch (err) {
     // Storage failure must not be reported as an authentication failure: the
     // two have different responses and conflating them hides outages.
+    console.error(`login storage error: ${err.name} ${err.code || ''}`.trim());
     return res.status(500).json({ error: 'storage error' });
   }
 });
 
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, mongo: mongoose.connection.readyState === 1 });
+  const mongo = mongoose.connection.readyState === 1;
+  res.status(mongo ? 200 : 503).json({ ok: mongo, mongo });
+});
+
+// Express's default handler answers with an HTML page and, outside production,
+// a stack trace. A malformed or oversized body gets a plain JSON refusal.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  return res.status(status).json({ error: status === 500 ? 'internal error' : 'bad request' });
 });
 
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
-    if (ALLOWED_ORIGINS.length === 0) {
+    if (config.crossOriginDenied) {
       console.warn('ALLOWED_ORIGINS is empty: all cross-origin requests will be denied');
     }
   });

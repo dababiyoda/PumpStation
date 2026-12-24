@@ -22,26 +22,29 @@ any consequential feature in that state.
 | Challenge flooding from one source | `429` with `RateLimit-*` headers | 10 challenges/min/IP |
 | Signature grinding | `429`, and each nonce dies on first attempt | 20 verifications/min/IP |
 | Private key of a user compromised | Not detectable by this service | The user's own wallet; this service holds no keys |
+| All 10 000 challenge slots held by many addresses (about 200 IPv4 addresses or IPv6 /56 networks at the limit; one holder of an IPv6 /48 has enough) | `503 capacity` for everyone | Clears within 5 minutes of the flood ending; block sources at the proxy |
+| Every user behind a proxy limited together | `429` for unrelated users | `TRUST_PROXY_HOPS` set to the real number of proxies |
 | Process restart | Pending challenges lost | Users re-request; challenges are 5 minutes old at most |
 
-**Blast radius.** Full compromise of this endpoint yields an attacker an
-authenticated session for an address they already control, plus the ability to
-write an email onto their own record. No key material, no signing authority and
+**Blast radius.** No session, token or role is issued. Full compromise of this
+endpoint lets an attacker read or write the email on a wallet's record. No key material, no signing authority and
 no treasury path exists from this feature. Maximum financial loss is $0.
 
 **Recovery steps**
 
-1. **Stop the bleeding.** Set `ALLOWED_ORIGINS=` (empty) to deny all
-   cross-origin traffic while investigating. Same-origin use continues.
+1. **Stop the bleeding.** Set `ALLOWED_ORIGINS=` (empty) and restart to
+   deny all cross-origin traffic while investigating. The site's own origin
+   keeps working. To stop all logins, stop the process.
 2. **Invalidate every pending challenge.** Restart the process. The nonce store
-   is in-memory, so this is complete and immediate — no challenge survives a
+   is in memory, so this is complete and immediate — no challenge survives a
    restart, by design.
-3. **Confirm the invalidation.** `GET /api/health` returns `ok: true`; any
+3. **Confirm the invalidation.** `GET /api/health` returns 200 (503 means
+   the database is down); any
    previously issued nonce now fails with `unknown_or_expired_nonce`.
-4. **Check for authentication bypass.** Run the auth suite against the running
-   build: `cd server && npm test`. The replay, expiry, cross-domain and
-   address-mismatch cases must all pass. If any fails, the deployed build is not
-   the reviewed build.
+4. **Check for authentication bypass.** Compare the commit being served with the
+   reviewed one, then run `cd server && npm test` on that commit. The suite tests
+   the checkout, not the live process. On the live site, log in with a throwaway
+   wallet and send the same request again: the second must return 401.
 5. **Reduce the window.** If grinding continues, lower `ttlMs` on the
    `NonceStore` and the `max` on both limiters, then restart.
 6. **Restart requires verified correction.** Do not restore `ALLOWED_ORIGINS`
@@ -49,21 +52,34 @@ no treasury path exists from this feature. Maximum financial loss is $0.
 
 **Exercised**
 
-`server/test/siwe.test.js` — 16 cases run on every `npm test`. They exercise
+`server/test/siwe.test.js` runs on every `npm test`. They exercise
 steps 2 and 4 directly: nonce invalidation (`a valid signature cannot be
 replayed`, `a failed attempt consumes the nonce`), expiry
 (`an expired challenge is rejected`), and the authentication-bypass check
 (`REGRESSION: rejects a signature over the old static connect message`).
 
-Last exercised: 2026-07-27.
+`server/test/http.test.js` runs the server over HTTP: step 1 (own origin works
+with an empty `ALLOWED_ORIGINS`, other origins are refused), replay, malformed
+requests and rate limits.
 
-**What is not yet exercised**
+Last exercised: 2026-12-23, in a test container. No deployment exists.
 
-Steps 1, 3 and 5 involve a running process and are currently verified by reading
-the code, not by an integration test. This is a real gap and it is recorded here
-rather than smoothed over: the `tested: true` claim in the matrix rests on the
-unit-level invalidation and bypass evidence above, which is what bounds the
-blast radius. A process-level incident rehearsal is the next thing to build.
+**Not exercised**
+
+Steps 2 and 3 across a real restart, and step 5.
+
+**Records written before this fix**
+
+The earlier server accepted a replayed signature, so an email it stored was never
+tied to a wallet holder. Do not use those emails as proof of identity or for
+account recovery. A returning wallet keeps its one record, and its address is
+rewritten in lowercase at the next login. If a wallet already has two records,
+the lowercase one is used and the other is left for a person to review.
+
+**Rollback**
+
+Do not roll back to a commit before this fix: that restores the bypass. Stop the
+service instead, or roll forward. The stored records need no down-migration.
 
 ---
 

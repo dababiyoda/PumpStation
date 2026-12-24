@@ -60,7 +60,13 @@ function main(argv) {
     return 2;
   }
 
-  const report = admitMatrix(matrix);
+  let report;
+  try {
+    report = admitMatrix(matrix);
+  } catch (err) {
+    console.error(`FAIL: ${err.message}`);
+    return 2;
+  }
   console.log(format(report));
   return report.clean ? 0 : 1;
 }
