@@ -248,6 +248,183 @@
     "file": "community/neighborhood/test/accept/ps-local-alarm.test.mjs",
     "name": "PS-LOCAL-ALARM: a job that asks the worker to pay first is not announced until that is gone"
    }
+  },
+  {
+   "id": "PS-MERCHANT.day",
+   "requirement": "One phone opens a shop, sells for pickup, and the day report matches the money record",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/shop.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-merchant.test.mjs",
+    "name": "a street cart opens on one phone, sells for pickup and the day matches the journal"
+   },
+   "note": "Practice money. No card reader, bank or tax service is connected."
+  },
+  {
+   "id": "PS-MERCHANT.last",
+   "requirement": "Two buyers reach for the last item at once and only one is charged",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/shop/orders.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-merchant.test.mjs",
+    "name": "two buyers reach for the last one at the same moment and only one is charged"
+   }
+  },
+  {
+   "id": "PS-MERCHANT.price",
+   "requirement": "The price seen is the price paid: an old yes never covers a new price",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/shop/orders.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-merchant.test.mjs",
+    "name": "a price that changes during checkout is never charged under the old yes"
+   }
+  },
+  {
+   "id": "PS-MERCHANT.code",
+   "requirement": "A copied payment code pays once, and only the named person can pay a named request",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/shop/till.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-merchant.test.mjs",
+    "name": "a copied checkout code pays once, and only the person it names can pay a named one"
+   }
+  },
+  {
+   "id": "PS-MERCHANT.once",
+   "requirement": "A double tap, a lost answer and a restart make one payment",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/shop/till.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-merchant.test.mjs",
+    "name": "a double tap, a lost answer and a restart still make one payment"
+   }
+  },
+  {
+   "id": "PS-MERCHANT.staff",
+   "requirement": "A cashier sells and refunds within a limit, and loses the till the moment they are removed",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/shop/base.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-merchant.test.mjs",
+    "name": "a cashier removed in the middle of a shift loses the till at once and the drawer is still closed"
+   }
+  },
+  {
+   "id": "PS-MERCHANT.refund",
+   "requirement": "A refund is paid once, also after closing, and never more than the shop can cover",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/shop/till.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-merchant.test.mjs",
+    "name": "a refund twice, a refund after closing, and a refund the shop cannot cover"
+   }
+  },
+  {
+   "id": "PS-MERCHANT.tips",
+   "requirement": "A tip goes to a named person and never counts as a sale",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/shop/sales.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-merchant.test.mjs",
+    "name": "tips go straight to the named person, never into sales, and cash tips are owed by name"
+   }
+  },
+  {
+   "id": "PS-MERCHANT.places",
+   "requirement": "A second location has its own people, stock and money",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/shop/base.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/ps-merchant.test.mjs",
+    "name": "a second location has its own people, stock and money, and its staff cannot see the first"
+   }
+  },
+  {
+   "id": "PS-MERCHANT.browsers",
+   "requirement": "A cart, a Spanish-speaking buyer and a cashier trade on three separate phones",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/web/views/shop.js",
+   "test": {
+    "file": "community/neighborhood/test/browser/shop.browser.mjs",
+    "name": "a cart opens on one phone, a Spanish-speaking buyer orders and pays, and a cashier takes the next payment"
+   }
+  },
+  {
+   "id": "SHOP.used",
+   "requirement": "Money for a used item is released only after the buyer has seen it and said yes",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/shop/used.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/rent.test.mjs",
+    "name": "a used bike is paid for only after the buyer has seen it and said yes"
+   }
+  },
+  {
+   "id": "SHOP.honest-label",
+   "requirement": "A sale cannot be relabelled as a gift or an unprotected promise to escape its protections",
+   "section": "2, 3",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/shop/used.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/rent.test.mjs",
+    "name": "an edited listing cannot be sold under the old description, and a sale cannot be relabelled as a gift"
+   }
+  },
+  {
+   "id": "RENT.deposit",
+   "requirement": "A rented thing comes back and its deposit goes home in the same step, held apart from the price",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/rent.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/rent.test.mjs",
+    "name": "a drill is rented, comes back, and the deposit goes home in the same step"
+   }
+  },
+  {
+   "id": "RENT.days",
+   "requirement": "Nobody can book the same days twice, even at the same instant",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/rent.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/rent.test.mjs",
+    "name": "nobody can book the same days twice, not even at the same instant"
+   }
+  },
+  {
+   "id": "RENT.claims",
+   "requirement": "A deposit claim needs evidence, never passes the deposit, and an independent person decides a dispute",
+   "section": "2, 3",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/modules/rent.mjs",
+   "test": {
+    "file": "community/neighborhood/test/accept/rent.test.mjs",
+    "name": "a renter who objects, and a renter who says nothing, both get an independent decision"
+   }
+  },
+  {
+   "id": "RENT.browsers",
+   "requirement": "Two neighbors finish a used sale and a rental, each on their own phone",
+   "section": "2",
+   "status": "locally tested",
+   "artifact": "community/neighborhood/web/views/shop/trade.js",
+   "test": {
+    "file": "community/neighborhood/test/browser/shop.browser.mjs",
+    "name": "two neighbors finish a used sale and a rental with a deposit, each on their own phone"
+   }
   }
  ]
 }
