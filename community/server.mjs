@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { initial, apply, project, people } from './lib/domain.mjs';
 import { Store } from './lib/store.mjs';
+import { sweep } from './lib/sweep.mjs';
 
 const assets = new Map([
   ['/', 'web/index.html'],
@@ -178,7 +179,17 @@ export function makeServer(path = ':memory:') {
       });
     }
   });
+  // Visibility only. Commands enforce the same deadlines if this never runs.
+  const timer = setInterval(() => {
+    try {
+      sweep(db);
+    } catch (e) {
+      console.error('Deadline sweep will retry:', e.code || e.message);
+    }
+  }, 15_000);
+  timer.unref();
   server.on('close', () => {
+    clearInterval(timer);
     grants.clear();
     db.close();
   });

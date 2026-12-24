@@ -1,4 +1,6 @@
-# PumpStation community sandbox
+# PumpStation tutorial
+
+> One visitor plays every role here, on port 4317, with its own database. It exists to teach the ideas and to serve as an independent reference model in tests. The multi-user app with real separate accounts is [`neighborhood/`](neighborhood/README.md) on port 4318. The two share no account, balance or record.
 
 A bilingual Tampa marketplace for trying a complete economic interaction. Everything runs on one machine. Enter synthetic data only. No asset, account, balance, gig, seat, rating or payout here has real-world value.
 

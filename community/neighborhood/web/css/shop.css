@@ -1,0 +1,89 @@
+/* Shops, checkout, used goods and rentals. Uses the shared tokens; adds only what those pages need. */
+.shop-tab[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.shop-back { margin-top: -10px; }
+.shop-pic { display: block; flex: none; width: 60px; height: 60px; border-radius: 12px; overflow: hidden; background: var(--raise); }
+.shop-pic img { width: 100%; height: 100%; object-fit: cover; }
+.shop-pic.big { width: 100%; height: auto; aspect-ratio: 4 / 3; max-height: 340px; border-radius: var(--r); }
+.shop-item { text-align: left; }
+.item > .shop-pic.shop-pic { flex: none; display: block; }
+.shop-price b { color: var(--ink); font-size: 16px; }
+.shop-order > a { flex: 1; display: grid; overflow-wrap: anywhere; min-height: 44px; }
+.shop-order small, .shop-item small { color: var(--sub); }
+.shop-person { flex-wrap: wrap; }
+.shop-person > span:first-child { flex-basis: 180px; }
+.shop-qty, .item > .shop-qty.shop-qty { display: inline-flex; flex: none; align-items: center; gap: 2px; }
+.shop-qty output { min-width: 26px; text-align: center; font-weight: 660; font-variant-numeric: tabular-nums; }
+.shop-qty .x { background: var(--raise); }
+.shop-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-weight: 620; }
+.shop-dock { position: sticky; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 3; }
+@media (min-width: 900px) { .shop-dock { bottom: 20px; } }
+
+.shop-go:disabled { background: var(--raise); border-color: var(--line); color: var(--sub); cursor: default; }
+
+/* what makes up a total */
+.shop-bill { display: grid; }
+.shop-bill > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.shop-bill dt { color: var(--sub); overflow-wrap: anywhere; min-width: 0; }
+.shop-bill dd { flex: none; font-variant-numeric: tabular-nums; }
+.shop-bill .sum { border-bottom: 0; padding-top: 12px; font-size: 20px; font-weight: 680; }
+.shop-bill .sum dt { color: inherit; }
+.shop-lines { display: grid; gap: 10px; }
+.shop-lines li { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 8px; }
+.shop-lines small { display: block; color: var(--sub); }
+.shop-lines .gone > span:last-child, .shop-lines .gone > b { text-decoration: line-through; color: var(--sub); }
+
+/* tips */
+.shop-tips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.shop-tips .chip { min-height: 56px; padding: 6px 4px; justify-content: center; text-align: center; white-space: normal; line-height: 1.2; }
+.shop-tips small { display: block; font-weight: 500; }
+.shop-tips [aria-pressed='true'] small { color: inherit; }
+
+/* the code on the counter */
+.shop-code { display: grid; gap: 18px; justify-items: center; text-align: center; }
+.shop-qr { width: min(300px, 76vw); height: auto; border-radius: 16px; background: #fff; border: 1px solid var(--line); }
+.shop-digits { font: 700 44px/1.15 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.08em; text-align: center; }
+.shop-digits i { display: inline-block; width: 0.35em; }
+.shop-codein { font: 700 30px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.25em; text-align: center; }
+.shop-amount .cash input { font-size: 38px; min-height: 76px; padding-left: 46px; }
+.shop-amount .cash i { font-size: 28px; top: 20px; left: 18px; }
+.shop-paid > .icon { width: 46px; height: 46px; }
+.shop-state { font-size: 25px !important; letter-spacing: -0.02em; }
+.shop-sim { padding: 10px 14px; border: 1px dashed var(--line); border-radius: 12px; }
+.shop-picks { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.shop-pick { display: grid; grid-template-columns: 1fr; min-height: 64px; text-align: left; align-content: center; }
+
+/* where something is */
+.shop-steps { display: grid; gap: 4px; }
+.shop-steps li { display: flex; gap: 12px; align-items: center; min-height: 34px; color: var(--sub); }
+.shop-steps li.done, .shop-steps [aria-current] { color: var(--ink); }
+.shop-steps [aria-current] { font-weight: 660; }
+.shop-steps .done .icon, .shop-steps [aria-current] .icon { color: var(--green); }
+.shop-steps small { margin-left: 8px; color: var(--sub); font-weight: 400; }
+
+/* forms */
+.shop-stack { display: grid; gap: 10px; }
+.shop-stack .btn { width: 100%; }
+.shop-groups { display: grid; gap: 14px; }
+.shop-groups .panel { gap: 12px; }
+.shop-billrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(70px, 1fr) minmax(0, 1.4fr); gap: 10px; }
+@media (max-width: 460px) { .shop-billrow { grid-template-columns: 1fr 1.3fr; } .shop-billrow > :first-child { grid-column: 1 / -1; } }
+.shop-hours { display: grid; grid-template-columns: minmax(96px, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.shop-hours legend { padding-top: 8px; }
+.shop-hours input[type='time'] { padding: 8px; }
+
+/* the calendar */
+.shop-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.shop-cal > b { text-align: center; font-size: 13px; color: var(--sub); }
+.shop-cal button { display: grid; place-content: center; min-height: 48px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; text-align: center; line-height: 1.15; }
+.shop-cal button small { font-size: 11px; color: var(--sub); }
+.shop-cal button:not(:disabled):hover { border-color: var(--green); }
+.shop-cal [aria-pressed='true'] { background: var(--green); border-color: var(--green); color: var(--on-green); font-weight: 680; }
+.shop-cal [aria-pressed='true'] small { color: inherit; }
+.shop-cal .past { border-color: transparent; color: var(--sub); }
+.shop-cal .taken { background: var(--raise); border-style: dashed; color: var(--sub); }
+.shop-cal .taken span { text-decoration: line-through; }
+
+/* paper: a receipt, a day report or a menu code, without the app around it */
+@media print {
+  #nav, #bar, #toast, .dock, .menu, .shop-noprint, .shop-back, dialog > header .x { display: none !important; }
+}

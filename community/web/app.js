@@ -409,7 +409,7 @@ function showGig(id) {
     <small>${t('No fees. Funds are held until approval or review. Late work can be disputed.', 'Sin comisiones. Los fondos se reservan hasta la aprobación o revisión. Las demoras pueden ir a revisión.')}</small>
     ${g.agent ? `<small>${t('Agent draft · Funding requires the poster’s approval.', 'Borrador de agente · Requiere aprobación del anunciante.')}</small>` : ''}
     ${open || draft ? `<small>${t('Offer ends', 'Vence')} ${date(g.expires)} · ${t('Finish within', 'Termina en')} ${g.minutes + 60} min · ${t('Review within 24h', 'Revisión en 24 h')}</small>` : ''}
-    ${g.deadline ? `<small>${t('Due by', 'Plazo')} ${date(g.deadline)}</small>` : ''}
+    ${g.deadline ? `<small>${t('Due before', 'Antes de')} ${date(g.deadline)}</small>` : ''}
     </div>
     ${meetingPanel(g, ctx())}
     ${g.proof ? `<p><b>${t('Work note', 'Evidencia')}</b> · ${esc(g.proof)}</p>` : ''}
@@ -435,7 +435,17 @@ function showGig(id) {
       (el.onclick = async () => {
         const op = el.dataset.do;
         const ok = await act({ type: 'gig.' + op, id, ...(op === 'claim' ? { terms: g.terms } : {}) });
-        if (ok && op === 'approve') toast(t('Payment recorded', 'Pago registrado'));
+        if (ok && op === 'approve') {
+          const now = s.gigs.find((x) => x.id === id)?.status;
+          toast(
+            now === 'paid'
+              ? t('Payment recorded', 'Pago registrado')
+              : t(
+                  'The review deadline passed. The money is still held and Sam will review it.',
+                  'El plazo de revisión venció. El dinero sigue reservado y Sam lo revisará.'
+                )
+          );
+        }
       })
   );
   sheet.querySelectorAll('form[data-form]').forEach(
