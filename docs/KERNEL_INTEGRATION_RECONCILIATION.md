@@ -4,7 +4,7 @@
 
 ## Provenance (Zero Deletion)
 
-This branch reconciles the Kernel contract adapter and decision-supersession withdrawal leg onto `main` (`fe6e6d59`) **without closing, rewriting, or deleting** either source PR or any existing `main` file (`MIT` `LICENSE`, `governance/check.js`, `governance/admission.js`, `governance/feature-control-matrix.json`, `community/`, `server/index.js`, `server/config.js`, `server/auth/`, `server/test/*.test.js` are all preserved intact):
+This branch reconciles the Kernel contract adapter and decision-supersession withdrawal leg onto `main` (`fe6e6d59`) **without closing, rewriting, or deleting** either source PR or any existing `main` file (`LICENSE`, `package.json`, `server/package.json`, `governance/check.js`, `governance/admission.js`, `governance/feature-control-matrix.json`, `community/`, `server/index.js`, `server/config.js`, `server/auth/`, `server/test/*.test.js` are all preserved intact):
 
 - **From PR `#15` (`76005a7a910b473c86f11ca152a7009d1746a60b`, stacked on `#7 -> #13 -> #14 -> #15`):**
   - `kernel/kernel-contract-lock.json`
@@ -42,7 +42,7 @@ In addition to formatting the 6 files above, reconciling `#15` revealed and fixe
 
 ## License Note (For Founder Review)
 
-`main` is licensed under `MIT`. PR `#15`'s replacement `package.json` declared `GPL-3.0-only`. This reconciliation preserves `main`'s existing `MIT` `LICENSE` and `server/package.json` license unchanged; confirm license posture before final merge if pulling additional `#15` files beyond the Kernel adapter/supersession modules.
+`origin/main` has a pre-existing license mismatch: `LICENSE` contains GNU General Public License v3 (`GPL-3.0`) text (since initial commit `ba5798d`), while `package.json` and `server/package.json` both declare `"license": "MIT"`. PR `#15`'s replacement `package.json` declared `GPL-3.0-only`. PR `#29` preserves all three files (`LICENSE`, `package.json`, and `server/package.json`) verbatim without modifying any of them; flagged for founder/legal reconciliation before final merge (especially if pulling additional `#15` files beyond the Kernel adapter/supersession modules).
 
 ## Kernel Contract Pin Audit (Truthful — Pin NOT Falsified)
 
