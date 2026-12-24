@@ -143,7 +143,8 @@ npm run dev
 ```
 
 `ALLOWED_ORIGINS` is empty by default: only the site's own origin (`AUTH_URI`)
-may call the API. The previous `cors()` call allowed any origin.
+may call the API. Every origin listed must be `https`; `http` is accepted only for
+localhost outside production. The previous `cors()` call allowed any origin.
 
 The database test runs when `MONGODB_TEST_URI` is set, as it is in CI. It deletes
 the `users` collection of the database that URI names.

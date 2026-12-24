@@ -28,6 +28,14 @@ function originOf(value, name) {
   return url;
 }
 
+// Whatever NODE_ENV says: a misspelt value must not turn the rule off.
+function requireHttps(url, name, production) {
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && (production || !local)) {
+    fail(`${name} must be https; http is only for localhost outside production`);
+  }
+}
+
 function loadAuthConfig(env = process.env) {
   const production = env.NODE_ENV === 'production';
   if (production && (!env.AUTH_DOMAIN || !env.AUTH_URI)) {
@@ -41,11 +49,7 @@ function loadAuthConfig(env = process.env) {
   if (url.host !== domain) {
     fail(`AUTH_URI host '${url.host}' is not AUTH_DOMAIN '${domain}'`);
   }
-  // Whatever NODE_ENV says: a misspelt value must not turn the rule off.
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if (url.protocol !== 'https:' && (production || !local)) {
-    fail('AUTH_URI must be https for any site but localhost');
-  }
+  requireHttps(url, 'AUTH_URI', production);
 
   const chainId = Number(env.CHAIN_ID || 1);
   if (!Number.isSafeInteger(chainId) || chainId <= 0) {
@@ -67,9 +71,13 @@ function loadAuthConfig(env = process.env) {
     .filter(Boolean);
   for (const origin of allowed) {
     // A browser sends the bare origin; 'https://a.example/' would never match.
-    if (originOf(origin, 'ALLOWED_ORIGINS').origin !== origin) {
+    const entry = originOf(origin, 'ALLOWED_ORIGINS');
+    if (entry.origin !== origin) {
       fail(`ALLOWED_ORIGINS entry '${origin}' is not a bare origin such as https://a.example`);
     }
+    // These origins may call the API with credentials. Over http, anyone
+    // on the network path can write the page that makes the calls.
+    requireHttps(entry, `ALLOWED_ORIGINS entry '${origin}'`, production);
   }
 
   return {
