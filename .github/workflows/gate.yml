@@ -1,0 +1,51 @@
+name: admission gate
+
+# The founder's termination trigger, enforced in CI:
+#
+#   Reject any feature that expands authority or financial exposure without a
+#   measurable security benefit, bounded failure radius and tested recovery path.
+#
+# A gate that only runs when someone remembers to run it is a suggestion.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    # A real database: the one-record-per-wallet rule depends on its unique
+    # index and on how upsert treats two spellings of an address.
+    services:
+      mongo:
+        image: mongo:8
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1}).ok'"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci --no-audit --no-fund
+
+      - name: Admission gate
+        run: node governance/check.js
+
+      - name: Gate rule tests
+        run: node --test governance/test/*.test.js
+
+      - name: Wallet authentication security tests
+        working-directory: server
+        env:
+          MONGODB_TEST_URI: mongodb://localhost:27017/pumpstation_test
+        run: npm test
